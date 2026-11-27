@@ -1,7 +1,7 @@
 async function loadHeads() {
   const { data, error } = await supabaseClient
     .from("heads")
-    .select("id, parent_id, name, sort_order")
+    .select("id, parent_id, name, sort_order, sr_no")
     .order("sort_order");
   if (error) throw error;
 

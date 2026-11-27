@@ -241,8 +241,9 @@ let headsIndex = null;
 
 function renderHeadNode(head) {
   const children = headsIndex.childrenOf(head.id);
+  const srPrefix = head.sr_no ? `<strong>${head.sr_no}</strong> &mdash; ` : "";
   let html = `<li>
-    <span class="headNameSpan" data-id="${head.id}">${head.name}</span>
+    <span class="headNameSpan" data-id="${head.id}">${srPrefix}${head.name}</span>
     <button class="secondary headEditBtn" data-id="${head.id}" style="width:auto; padding:2px 8px; font-size:0.75rem; margin-left:6px;">Edit</button>
     <button class="secondary headDeleteBtn" data-id="${head.id}" data-name="${head.name.replace(/"/g, '&quot;')}" style="width:auto; padding:2px 8px; font-size:0.75rem; margin-left:4px;">Delete</button>`;
   if (children.length) {
