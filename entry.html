@@ -329,19 +329,35 @@ async function searchDonors(term) {
     .select("donor_name, donor_phone, donor_city, donor_address, donor_email, donor_pan, receipt_date")
     .ilike("donor_name", term + "%")
     .order("receipt_date", { ascending: false })
-    .limit(30);
+    .limit(50);
   if (error || !data) { hideDonorSuggestions(); return; }
 
-  const seen = new Set();
-  const unique = [];
+  // Group by name+phone (same person across visits), then fill in any
+  // blank field from an older receipt of theirs that has it -- the most
+  // recent receipt may itself have been saved with some fields left blank.
+  const groups = new Map();
   for (const row of data) {
-    const key = row.donor_name.toLowerCase() + "|" + (row.donor_phone || "");
-    if (seen.has(key)) continue;
-    seen.add(key);
-    unique.push(row);
-    if (unique.length >= 6) break;
+    const key = row.donor_name.trim().toLowerCase() + "|" + (row.donor_phone || "").trim();
+    if (!groups.has(key)) {
+      groups.set(key, {
+        donor_name: row.donor_name,
+        donor_phone: row.donor_phone || "",
+        donor_city: row.donor_city || "",
+        donor_address: row.donor_address || "",
+        donor_email: row.donor_email || "",
+        donor_pan: row.donor_pan || "",
+        receipt_date: row.receipt_date
+      });
+    } else {
+      const g = groups.get(key);
+      if (!g.donor_city && row.donor_city) g.donor_city = row.donor_city;
+      if (!g.donor_address && row.donor_address) g.donor_address = row.donor_address;
+      if (!g.donor_email && row.donor_email) g.donor_email = row.donor_email;
+      if (!g.donor_pan && row.donor_pan) g.donor_pan = row.donor_pan;
+    }
   }
-  renderDonorSuggestions(unique);
+
+  renderDonorSuggestions(Array.from(groups.values()).slice(0, 6));
 }
 
 function renderDonorSuggestions(rows) {
