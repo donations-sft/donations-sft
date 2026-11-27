@@ -235,6 +235,31 @@ table.report-table tfoot td {
 }
 .pill.ok { background: #eef6ee; color: #246; }
 
+.ac-wrap { position: relative; }
+.ac-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: #fff;
+  border: 1px solid #d8cfc5;
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  z-index: 50;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+}
+.ac-item {
+  padding: 8px 12px;
+  cursor: pointer;
+  border-bottom: 1px solid #f2ece4;
+}
+.ac-item:last-child { border-bottom: none; }
+.ac-item:hover { background: #fdf1f1; }
+.ac-name { font-size: 0.92rem; font-weight: 600; color: #1f1a17; }
+.ac-meta { font-size: 0.75rem; color: #8a7f75; margin-top: 2px; }
+
 .tab-chips {
   display: flex;
   flex-wrap: wrap;

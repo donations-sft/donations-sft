@@ -30,7 +30,10 @@
     <h2>New Donation Receipt</h2>
 
     <label for="donorName">Donor Name *</label>
-    <input id="donorName" type="text" />
+    <div class="ac-wrap" id="donorNameWrap">
+      <input id="donorName" type="text" autocomplete="off" />
+      <div id="donorSuggestions" class="ac-list hidden"></div>
+    </div>
 
     <div class="row">
       <div>
@@ -304,6 +307,82 @@ function showMsg(text, type) {
   const el = document.getElementById("formMsg");
   el.textContent = text;
   el.className = "msg " + type;
+}
+
+let donorSearchTimer = null;
+
+document.getElementById("donorName").addEventListener("input", (e) => {
+  clearTimeout(donorSearchTimer);
+  const term = e.target.value.trim();
+  if (term.length < 2) { hideDonorSuggestions(); return; }
+  donorSearchTimer = setTimeout(() => searchDonors(term), 300);
+});
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#donorNameWrap")) hideDonorSuggestions();
+});
+
+async function searchDonors(term) {
+  const { data, error } = await supabaseClient
+    .from("receipts")
+    .select("donor_name, donor_phone, donor_city, donor_address, donor_email, donor_pan, receipt_date")
+    .ilike("donor_name", term + "%")
+    .order("receipt_date", { ascending: false })
+    .limit(30);
+  if (error || !data) { hideDonorSuggestions(); return; }
+
+  const seen = new Set();
+  const unique = [];
+  for (const row of data) {
+    const key = row.donor_name.toLowerCase() + "|" + (row.donor_phone || "");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(row);
+    if (unique.length >= 6) break;
+  }
+  renderDonorSuggestions(unique);
+}
+
+function renderDonorSuggestions(rows) {
+  const list = document.getElementById("donorSuggestions");
+  list.innerHTML = "";
+  if (!rows.length) { hideDonorSuggestions(); return; }
+
+  rows.forEach((r) => {
+    const item = document.createElement("div");
+    item.className = "ac-item";
+
+    const nameEl = document.createElement("div");
+    nameEl.className = "ac-name";
+    nameEl.textContent = r.donor_name;
+
+    const meta = [r.donor_city, r.donor_phone].filter(Boolean).join(" · ");
+    const lastDonated = r.receipt_date ? "last: " + new Date(r.receipt_date).toLocaleDateString("en-IN") : "";
+    const metaEl = document.createElement("div");
+    metaEl.className = "ac-meta";
+    metaEl.textContent = [meta, lastDonated].filter(Boolean).join(" — ");
+
+    item.appendChild(nameEl);
+    item.appendChild(metaEl);
+    item.addEventListener("click", () => {
+      document.getElementById("donorName").value = r.donor_name;
+      document.getElementById("donorPhone").value = r.donor_phone || "";
+      document.getElementById("donorCity").value = r.donor_city || "";
+      document.getElementById("donorAddress").value = r.donor_address || "";
+      document.getElementById("donorEmail").value = r.donor_email || "";
+      document.getElementById("donorPan").value = r.donor_pan || "";
+      hideDonorSuggestions();
+    });
+    list.appendChild(item);
+  });
+
+  list.classList.remove("hidden");
+}
+
+function hideDonorSuggestions() {
+  const list = document.getElementById("donorSuggestions");
+  list.classList.add("hidden");
+  list.innerHTML = "";
 }
 
 document.getElementById("saveBtn").addEventListener("click", async () => {
