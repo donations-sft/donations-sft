@@ -148,8 +148,12 @@
         <img src="icons/logo-full.png" alt="Shroffs Foundation Trust" class="r-logo-full" />
         <h2>Shroffs Foundation Trust</h2>
       </div>
+      <div class="r-reg">
+        <div class="r-reg-80g" id="pReg80G"></div>
+        <div class="r-reg-title">Donation Receipt</div>
+        <div class="r-reg-details" id="pRegDetails"></div>
+      </div>
     </div>
-    <div class="r-title">Donation Receipt</div>
     <div class="r-noDate">
       <div>No. <strong id="pReceiptNo"></strong></div>
       <div>Date: <strong id="pDate"></strong></div>
@@ -178,7 +182,6 @@
     </div>
 
     <div class="r-footer">
-      <div id="pTrustReg"></div>
       <div id="pCommissionerNote"></div>
       <div id="pAddress"></div>
       <div id="pContact"></div>
@@ -301,7 +304,11 @@ function formatWhatsAppNumber(phone) {
 }
 
 function purposeLabel(mainId, subId, furtherId) {
-  return headsIndex.nameOf(mainId);
+  const parts = [mainId, subId, furtherId].filter(Boolean).map((id) => headsIndex.nameOf(id));
+  const deepestId = furtherId || subId || mainId;
+  const deepest = headsIndex.all.find((h) => h.id === deepestId);
+  const srPrefix = deepest && deepest.sr_no ? deepest.sr_no + " — " : "";
+  return srPrefix + parts.join(" / ");
 }
 
 function showMsg(text, type) {
@@ -511,10 +518,11 @@ function populatePrintArea(r) {
   document.getElementById("pDate").textContent = new Date(r.receipt_date).toLocaleDateString("en-IN");
   document.getElementById("pDonor").textContent = r.donor_name;
   document.getElementById("pPurpose").textContent = r.purpose;
-  document.getElementById("pTrustReg").textContent = TRUST_INFO.trustReg + "   " + TRUST_INFO.pan;
-  document.getElementById("pCommissionerNote").textContent = TRUST_INFO.reg80G + "   " + TRUST_INFO.taxNote;
-  document.getElementById("pAddress").textContent = TRUST_INFO.address;
-  document.getElementById("pContact").textContent = TRUST_INFO.phone + "   Email: " + TRUST_INFO.email + "   Website: " + TRUST_INFO.website;
+  document.getElementById("pReg80G").textContent = TRUST_INFO.reg80G;
+  document.getElementById("pRegDetails").innerHTML = TRUST_INFO.trustReg + "<br/>" + TRUST_INFO.taxNote + "<br/>" + TRUST_INFO.pan;
+  document.getElementById("pCommissionerNote").textContent = TRUST_INFO.commissionerNote;
+  document.getElementById("pAddress").textContent = TRUST_INFO.address + ".  " + TRUST_INFO.phone;
+  document.getElementById("pContact").textContent = "Email: " + TRUST_INFO.email + ", Website: " + TRUST_INFO.website;
 
   const cash = r.payment_mode === "cash";
   const cheque = r.payment_mode === "cheque";
