@@ -166,7 +166,7 @@
     <div class="r-line" id="pItemLine">the following item(s): <span class="fill" id="pItemDesc"></span></div>
     <div class="r-line" id="pChequeLine">By Cheque No. <span class="fill" id="pChqNo"></span> Dt. <span class="fill" id="pChqDate"></span></div>
     <div class="r-line" id="pOnlineLine">By Online, Txn ID <span class="fill" id="pTxnId"></span> Dt. <span class="fill" id="pTxnDate"></span></div>
-    <div class="r-line" id="pBankLine">drawn on <span class="fill" id="pRefBank"></span> At <span class="fill" id="pCity"></span></div>
+    <div class="r-line" id="pBankLine">drawn on <span class="fill" id="pRefBank"></span></div>
     <div class="r-line" id="pCashLine">By <span class="fill">Cash</span></div>
     <div class="r-line">for <span class="fill" id="pPurpose"></span></div>
 
@@ -385,7 +385,6 @@ function populatePrintArea(r) {
       document.getElementById("pChqNo").textContent = r.cheque_dd_no || "-";
       document.getElementById("pChqDate").textContent = refDateStr;
       document.getElementById("pRefBank").textContent = r.cheque_bank || "-";
-      document.getElementById("pCity").textContent = TRUST_INFO.city;
     } else if (online) {
       document.getElementById("pTxnId").textContent = r.cheque_dd_no || "-";
       document.getElementById("pTxnDate").textContent = refDateStr;
