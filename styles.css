@@ -402,7 +402,7 @@ table.report-table tfoot td {
 .receipt-sheet {
   border: 2px solid #b91c1c;
   padding: 18px 22px;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: Calibri, Arial, sans-serif;
   color: #1f1a17;
 }
 .receipt-sheet .r-head {

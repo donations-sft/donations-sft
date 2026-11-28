@@ -329,10 +329,7 @@ function formatWhatsAppNumber(phone) {
 
 function purposeLabel(mainId, subId, furtherId) {
   const parts = [mainId, subId, furtherId].filter(Boolean).map((id) => headsIndex.nameOf(id));
-  const deepestId = furtherId || subId || mainId;
-  const deepest = headsIndex.all.find((h) => h.id === deepestId);
-  const srPrefix = deepest && deepest.sr_no ? deepest.sr_no + " — " : "";
-  return srPrefix + parts.join(" / ");
+  return parts.join(" / ");
 }
 
 function showMsg(text, type) {
