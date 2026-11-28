@@ -1,5 +1,6 @@
 const TRUST_INFO = {
   name: "Shroffs Foundation Trust",
+  city: "Vadodara",
   trustReg: "Public Trust Reg. No.: E-2818/Vadodara Dt. 05-12-1980",
   reg80G: "80G Reg No. AAATS5947A25AD02, Valid Up To 31-03-2031",
   pan: "PAN: AAATS5947A",
