@@ -384,7 +384,7 @@ table.report-table tfoot td {
 /* ── Printable receipt ─────────────────────────────────────────────── */
 #printArea { display: none; }
 
-@page { size: A5; margin: 8mm; }
+@page { size: A5 landscape; margin: 8mm; }
 
 @media print {
   body * { visibility: hidden; }
@@ -420,6 +420,7 @@ table.report-table tfoot td {
 .receipt-sheet .r-head .r-reg .r-reg-number { white-space: nowrap; font-weight: 600; }
 .receipt-sheet .r-title { text-align: center; font-size: 1rem; font-weight: bold; margin: 18px 0 14px; letter-spacing: 1px; }
 .receipt-sheet .r-noDate { display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 10px; }
+.receipt-sheet .r-noDate #pReceiptNo { font-size: 1.6rem; font-weight: 700; color: #b91c1c; }
 .receipt-sheet .r-line { margin: 14px 0; font-size: 0.92rem; }
 .receipt-sheet .r-line .fill { display: inline-block; min-width: 260px; border-bottom: 1px solid #333; padding: 0 4px 2px; }
 .receipt-sheet .r-amountbox { display: flex; justify-content: flex-end; margin: 10px 0; }

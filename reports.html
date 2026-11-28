@@ -60,6 +60,20 @@
       </div>
     </div>
 
+    <div class="row">
+      <div>
+        <label for="rptPaymentMode">Payment Mode</label>
+        <select id="rptPaymentMode">
+          <option value="">All Modes</option>
+          <option value="cash">Cash</option>
+          <option value="cheque">Cheque / DD</option>
+          <option value="online">Online</option>
+          <option value="inkind">Inkind</option>
+        </select>
+      </div>
+      <div></div>
+    </div>
+
     <div id="purposeHeadWrap" class="hidden">
       <label for="rptMainHead">Head</label>
       <select id="rptMainHead"></select>
@@ -212,9 +226,12 @@ document.getElementById("runBtn").addEventListener("click", async () => {
   const to = document.getElementById("dateTo").value;
   const mode = document.getElementById("groupBy").value;
 
+  const paymentMode = document.getElementById("rptPaymentMode").value;
+
   let query = supabaseClient.from("receipts").select("*");
   if (from) query = query.gte("receipt_date", from);
   if (to) query = query.lte("receipt_date", to);
+  if (paymentMode) query = query.eq("payment_mode", paymentMode);
 
   let selectedHeadLabel = null;
   if (mode === "purpose") {
