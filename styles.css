@@ -417,7 +417,6 @@ table.report-table tfoot td {
 .receipt-sheet .r-head .r-logo img.r-logo-full { width: auto; height: 60px; }
 .receipt-sheet .r-head h2 { margin: 0; font-size: 1.2rem; color: #b91c1c; }
 .receipt-sheet .r-head .r-reg { text-align: right; font-size: 0.72rem; color: #444; max-width: 320px; }
-.receipt-sheet .r-head .r-reg-80g { color: #1a3f9e; font-weight: 700; font-size: 0.78rem; margin-bottom: 4px; }
 .receipt-sheet .r-head .r-reg-title { font-weight: bold; font-size: 1.05rem; color: #1f1a17; margin-bottom: 4px; letter-spacing: 0.5px; }
 .receipt-sheet .r-noDate { display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 10px; }
 .receipt-sheet .r-noDate #pReceiptNo { font-size: 1.6rem; font-weight: 700; color: #b91c1c; }

@@ -91,7 +91,6 @@
         <h2>Shroffs Foundation Trust</h2>
       </div>
       <div class="r-reg">
-        <div class="r-reg-80g" id="pReg80G"></div>
         <div class="r-reg-title">Donation Receipt</div>
         <div class="r-reg-details" id="pRegDetails"></div>
       </div>
@@ -107,7 +106,7 @@
     <div class="r-line" id="pChequeLine">By Cheque No. <span class="fill" id="pChqNo"></span> Dt. <span class="fill" id="pChqDate"></span></div>
     <div class="r-line" id="pOnlineLine">By Online, Txn ID <span class="fill" id="pTxnId"></span> Dt. <span class="fill" id="pTxnDate"></span></div>
     <div class="r-line" id="pBankLine">drawn on <span class="fill" id="pRefBank"></span> At <span class="fill" id="pCity"></span></div>
-    <div class="r-line" id="pCashLine">By Cash</div>
+    <div class="r-line" id="pCashLine">By Cash <span class="fill">&nbsp;</span></div>
     <div class="r-line" id="pCityOnlyLine">At <span class="fill" id="pCity2"></span></div>
     <div class="r-line">for <span class="fill" id="pPurpose"></span></div>
 
@@ -344,7 +343,6 @@ function populatePrintArea(r) {
   document.getElementById("pDate").textContent = new Date(r.receipt_date).toLocaleDateString("en-IN");
   document.getElementById("pDonor").textContent = r.donor_name;
   document.getElementById("pPurpose").textContent = purposeLabel(r.main_head_id, r.sub_head_id, r.further_head_id);
-  document.getElementById("pReg80G").textContent = TRUST_INFO.reg80G;
   document.getElementById("pRegDetails").innerHTML = TRUST_INFO.trustReg + "<br/>" + TRUST_INFO.taxNote + "<br/>" + TRUST_INFO.pan;
   document.getElementById("pCommissionerNote").textContent = TRUST_INFO.commissionerNote;
   document.getElementById("pAddress").textContent = TRUST_INFO.address + ".  " + TRUST_INFO.phone;
