@@ -199,25 +199,6 @@ function renderFlat(rows) {
   return html;
 }
 
-function renderDonorFlat(rows) {
-  let html = `<table class="report-table"><thead><tr>
-    <th>Donor</th><th>Receipt No</th><th>Date</th><th>Amount</th>
-  </tr></thead><tbody>`;
-  let total = 0;
-  rows.forEach((r) => {
-    total += Number(r.amount) || 0;
-    const amountCell = r.payment_mode === "inkind" ? (r.item_description || "-") : fmtAmt(r.amount);
-    html += `<tr>
-      <td>${r.donor_name}</td>
-      <td>${r.receipt_no}</td>
-      <td>${new Date(r.receipt_date).toLocaleDateString("en-IN")}</td>
-      <td>${amountCell}</td>
-    </tr>`;
-  });
-  html += `</tbody><tfoot><tr><td colspan="3">Total (excl. Inkind)</td><td>${fmtAmt(total)}</td></tr></tfoot></table>`;
-  return html;
-}
-
 function renderGrouped(rows, keyFn, label) {
   const groups = {};
   rows.forEach((r) => {
@@ -278,7 +259,7 @@ document.getElementById("runBtn").addEventListener("click", async () => {
   const area = document.getElementById("reportArea");
   if (!data.length) { area.innerHTML = "No receipts in this range."; return; }
 
-  if (mode === "donor") area.innerHTML = renderDonorFlat(data);
+  if (mode === "donor") area.innerHTML = renderFlat(data);
   else if (mode === "purpose") {
     area.innerHTML = selectedHeadLabel
       ? `<h2 style="margin-top:0;">${selectedHeadLabel}</h2>` + renderFlat(data)
