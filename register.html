@@ -167,6 +167,10 @@ function amountInWords(num) {
   return parts.join(" ") + " Rupees Only";
 }
 
+function isMobileDevice() {
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+
 function formatWhatsAppNumber(phone) {
   let digits = (phone || "").replace(/\D/g, "");
   if (!digits) return null;
@@ -418,7 +422,11 @@ document.getElementById("whatsappBtn").addEventListener("click", async () => {
     return;
   }
   const text = `Donation Receipt No. ${r.receipt_no} from Shroffs Foundation Trust. Thank you!`;
-  window.location.href = `whatsapp://send?phone=${target}&text=${encodeURIComponent(text)}`;
+  if (isMobileDevice()) {
+    window.location.href = `whatsapp://send?phone=${target}&text=${encodeURIComponent(text)}`;
+  } else {
+    window.open(`https://wa.me/${target}?text=${encodeURIComponent(text)}`, "_blank");
+  }
 
   shareMsg("Also downloading the receipt image — attach it in the WhatsApp chat.");
   const canvas = lastReceiptCanvas || await captureReceiptImage();
