@@ -177,7 +177,8 @@ function fmtAmt(n) {
 
 function renderFlat(rows) {
   let html = `<table class="report-table"><thead><tr>
-    <th>Receipt No</th><th>Date</th><th>Donor</th><th>City</th><th>Head</th><th>Mode</th><th>Amount</th><th></th>
+    <th>Receipt No</th><th>Date</th><th>Donor</th><th>Organisation</th><th>City</th>
+    <th>Main Head</th><th>Sub Head</th><th>Further Head</th><th>Mode</th><th>Amount</th><th></th>
   </tr></thead><tbody>`;
   let total = 0;
   rows.forEach((r) => {
@@ -188,14 +189,17 @@ function renderFlat(rows) {
       <td>${r.receipt_no}</td>
       <td>${new Date(r.receipt_date).toLocaleDateString("en-IN")}</td>
       <td>${r.donor_name}</td>
+      <td>${r.donor_organisation || "-"}</td>
       <td>${r.donor_city || "-"}</td>
-      <td>${purposeOf(r)}</td>
+      <td>${headsIndex.nameOf(r.main_head_id) || "-"}</td>
+      <td>${r.sub_head_id ? headsIndex.nameOf(r.sub_head_id) : "-"}</td>
+      <td>${r.further_head_id ? headsIndex.nameOf(r.further_head_id) : "-"}</td>
       <td>${r.payment_mode}</td>
       <td>${amountCell}</td>
       <td><a href="./receipt-edit.html?id=${r.id}">Edit${lockNote}</a></td>
     </tr>`;
   });
-  html += `</tbody><tfoot><tr><td colspan="6">Total (excl. Inkind)</td><td>${fmtAmt(total)}</td><td></td></tr></tfoot></table>`;
+  html += `</tbody><tfoot><tr><td colspan="9">Total (excl. Inkind)</td><td>${fmtAmt(total)}</td><td></td></tr></tfoot></table>`;
   return html;
 }
 
@@ -271,10 +275,12 @@ document.getElementById("runBtn").addEventListener("click", async () => {
 
 document.getElementById("csvBtn").addEventListener("click", () => {
   if (!lastRows.length) { alert("Run a report first."); return; }
-  let csv = "Receipt No,Date,Donor,Phone,City,Address,PAN,Head,Mode,Amount,Item Description\n";
+  let csv = "Receipt No,Date,Donor,Organisation,Phone,City,Address,PAN,Main Head,Sub Head,Further Head,Mode,Amount,Item Description\n";
   lastRows.forEach((r) => {
-    const fields = [r.receipt_no, r.receipt_date, r.donor_name, r.donor_phone || "", r.donor_city || "",
-      r.donor_address || "", r.donor_pan || "", purposeOf(r), r.payment_mode, r.amount || "", r.item_description || ""];
+    const fields = [r.receipt_no, r.receipt_date, r.donor_name, r.donor_organisation || "", r.donor_phone || "", r.donor_city || "",
+      r.donor_address || "", r.donor_pan || "",
+      headsIndex.nameOf(r.main_head_id) || "", r.sub_head_id ? headsIndex.nameOf(r.sub_head_id) : "", r.further_head_id ? headsIndex.nameOf(r.further_head_id) : "",
+      r.payment_mode, r.amount || "", r.item_description || ""];
     csv += fields.map((f) => `"${String(f).replace(/"/g, '""')}"`).join(",") + "\n";
   });
   const blob = new Blob([csv], { type: "text/csv" });

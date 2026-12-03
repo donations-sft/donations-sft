@@ -57,8 +57,16 @@
       </div>
     </div>
 
-    <label for="donorPan">PAN (optional, for 80G)</label>
-    <input id="donorPan" type="text" />
+    <div class="row">
+      <div>
+        <label for="donorPan">PAN (optional, for 80G)</label>
+        <input id="donorPan" type="text" />
+      </div>
+      <div>
+        <label for="donorOrganisation">Organisation (optional)</label>
+        <input id="donorOrganisation" type="text" />
+      </div>
+    </div>
 
     <div class="row">
       <div id="amountWrap">
@@ -343,7 +351,7 @@ function showMsg(text, type) {
 }
 
 function setFormDisabled(disabled) {
-  ["donorName","donorPhone","donorCity","donorEmail","donorAddress","donorPan","amount","itemDesc",
+  ["donorName","donorPhone","donorCity","donorEmail","donorAddress","donorPan","donorOrganisation","amount","itemDesc",
    "receiptDate","paymentMode","refNo","refDate","refBank","mainHead","subHead","furtherHead"]
     .forEach((id) => { document.getElementById(id).disabled = disabled; });
   document.getElementById("saveBtn").classList.toggle("hidden", disabled);
@@ -485,6 +493,7 @@ document.getElementById("saveBtn").addEventListener("click", async () => {
     p_donor_phone: document.getElementById("donorPhone").value.trim() || null,
     p_donor_pan: document.getElementById("donorPan").value.trim() || null,
     p_donor_email: document.getElementById("donorEmail").value.trim() || null,
+    p_donor_organisation: document.getElementById("donorOrganisation").value.trim() || null,
     p_amount: inkind ? null : parseFloat(document.getElementById("amount").value),
     p_payment_mode: inkind ? "inkind" : document.getElementById("paymentMode").value,
     p_cheque_dd_no: null,
@@ -542,6 +551,7 @@ document.getElementById("logoutBtn").onclick = async () => {
   document.getElementById("donorEmail").value = data.donor_email || "";
   document.getElementById("donorAddress").value = data.donor_address || "";
   document.getElementById("donorPan").value = data.donor_pan || "";
+  document.getElementById("donorOrganisation").value = data.donor_organisation || "";
   document.getElementById("receiptDate").value = data.receipt_date;
   document.getElementById("amount").value = data.amount || "";
   document.getElementById("itemDesc").value = data.item_description || "";

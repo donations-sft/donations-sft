@@ -57,8 +57,16 @@
       </div>
     </div>
 
-    <label for="donorPan">PAN (optional, for 80G)</label>
-    <input id="donorPan" type="text" />
+    <div class="row">
+      <div>
+        <label for="donorPan">PAN (optional, for 80G)</label>
+        <input id="donorPan" type="text" />
+      </div>
+      <div>
+        <label for="donorOrganisation">Organisation (optional)</label>
+        <input id="donorOrganisation" type="text" />
+      </div>
+    </div>
 
     <div class="row">
       <div id="amountWrap">
@@ -332,7 +340,7 @@ document.addEventListener("click", (e) => {
 async function searchDonors(term) {
   const { data, error } = await supabaseClient
     .from("receipts")
-    .select("donor_name, donor_phone, donor_city, donor_address, donor_email, donor_pan, receipt_date")
+    .select("donor_name, donor_phone, donor_city, donor_address, donor_email, donor_pan, donor_organisation, receipt_date")
     .ilike("donor_name", term + "%")
     .order("receipt_date", { ascending: false })
     .limit(50);
@@ -352,6 +360,7 @@ async function searchDonors(term) {
         donor_address: row.donor_address || "",
         donor_email: row.donor_email || "",
         donor_pan: row.donor_pan || "",
+        donor_organisation: row.donor_organisation || "",
         receipt_date: row.receipt_date
       });
     } else {
@@ -360,6 +369,7 @@ async function searchDonors(term) {
       if (!g.donor_address && row.donor_address) g.donor_address = row.donor_address;
       if (!g.donor_email && row.donor_email) g.donor_email = row.donor_email;
       if (!g.donor_pan && row.donor_pan) g.donor_pan = row.donor_pan;
+      if (!g.donor_organisation && row.donor_organisation) g.donor_organisation = row.donor_organisation;
     }
   }
 
@@ -394,6 +404,7 @@ function renderDonorSuggestions(rows) {
       document.getElementById("donorAddress").value = r.donor_address || "";
       document.getElementById("donorEmail").value = r.donor_email || "";
       document.getElementById("donorPan").value = r.donor_pan || "";
+      document.getElementById("donorOrganisation").value = r.donor_organisation || "";
       hideDonorSuggestions();
     });
     list.appendChild(item);
@@ -416,6 +427,7 @@ document.getElementById("saveBtn").addEventListener("click", async () => {
   const donorAddress = document.getElementById("donorAddress").value.trim();
   const donorEmail = document.getElementById("donorEmail").value.trim();
   const donorPan = document.getElementById("donorPan").value.trim();
+  const donorOrganisation = document.getElementById("donorOrganisation").value.trim();
   const inkind = isInkindSelected();
   const amount = parseFloat(document.getElementById("amount").value);
   const itemDesc = document.getElementById("itemDesc").value.trim();
@@ -460,7 +472,8 @@ document.getElementById("saveBtn").addEventListener("click", async () => {
     p_sub_head_id: subHeadId,
     p_further_head_id: furtherHeadId,
     p_item_description: inkind ? itemDesc : null,
-    p_donor_email: donorEmail || null
+    p_donor_email: donorEmail || null,
+    p_donor_organisation: donorOrganisation || null
   });
 
   document.getElementById("saveBtn").disabled = false;
@@ -495,7 +508,7 @@ document.getElementById("newReceiptBtn").addEventListener("click", () => {
   lastReceiptCanvas = null;
   document.getElementById("receiptModal").classList.add("hidden");
   document.getElementById("formCard").classList.remove("hidden");
-  ["donorName","donorPhone","donorCity","donorEmail","donorAddress","donorPan","amount","itemDesc","refNo","refBank"].forEach(id => {
+  ["donorName","donorPhone","donorCity","donorEmail","donorAddress","donorPan","donorOrganisation","amount","itemDesc","refNo","refBank"].forEach(id => {
     document.getElementById(id).value = "";
   });
   shareMsg("");
