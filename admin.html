@@ -159,6 +159,7 @@ async function loadPending() {
       <div><strong>${u.full_name || "(no name)"}</strong><br /><span class="field-note">${u.email || ""}</span></div>
       <div class="actions-row">
         <button data-id="${u.id}" data-role="clerk" class="approveBtn">Approve as Clerk</button>
+        <button data-id="${u.id}" data-role="viewer" class="approveBtn secondary">Approve as Viewer</button>
         ${iAmSuperAdmin ? `<button data-id="${u.id}" data-role="admin" class="approveBtn secondary">Approve as Admin</button>` : ""}
       </div>
     `;

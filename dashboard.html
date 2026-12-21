@@ -50,7 +50,7 @@
   </div>
 
   <div class="tile-grid">
-    <a href="./entry.html" class="tile tile-red">
+    <a href="./entry.html" class="tile tile-red" id="newReceiptTile">
       <div class="tile-title">New Receipt</div>
       <div class="tile-sub">Record a donation</div>
     </a>
@@ -97,14 +97,18 @@ document.getElementById("logoutBtn").onclick = async () => {
 };
 
 (async () => {
-  const profile = await requireRole(["clerk", "admin"]);
+  const profile = await requireRole(["clerk", "admin", "viewer"]);
   if (!profile) return;
 
+  const roleLabel = { admin: "Admin", clerk: "Clerk", viewer: "Viewer" }[profile.role] || "";
   const namePart = profile.full_name ? ", " + profile.full_name : "";
-  document.getElementById("welcomeMsg").textContent = "Welcome" + namePart + (profile.role === "admin" ? " (Admin)" : " (Clerk)");
+  document.getElementById("welcomeMsg").textContent = "Welcome" + namePart + (roleLabel ? ` (${roleLabel})` : "");
   if (profile.role === "admin") {
     document.getElementById("adminLink").classList.remove("hidden");
     document.getElementById("adminTile").classList.remove("hidden");
+  }
+  if (profile.role === "viewer") {
+    document.getElementById("newReceiptTile").classList.add("hidden");
   }
 
   await loadStats();

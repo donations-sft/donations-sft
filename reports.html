@@ -111,6 +111,7 @@
 <script src="heads.js"></script>
 <script>
 let headsIndex = null;
+let isViewer = false;
 let lastRows = [];
 let lastMode = "none";
 
@@ -176,15 +177,17 @@ function fmtAmt(n) {
 }
 
 function renderFlat(rows) {
+  const editCol = isViewer ? "" : "<th></th>";
   let html = `<table class="report-table"><thead><tr>
     <th>Receipt No</th><th>Date</th><th>Donor</th><th>Organisation</th><th>City</th>
-    <th>Main Head</th><th>Sub Head</th><th>Further Head</th><th>Mode</th><th>Amount</th><th></th>
+    <th>Main Head</th><th>Sub Head</th><th>Further Head</th><th>Mode</th><th>Amount</th>${editCol}
   </tr></thead><tbody>`;
   let total = 0;
   rows.forEach((r) => {
     total += Number(r.amount) || 0;
     const amountCell = r.payment_mode === "inkind" ? (r.item_description || "-") : fmtAmt(r.amount);
     const lockNote = r.printed ? ' <span class="pill">printed</span>' : "";
+    const editCell = isViewer ? "" : `<td><a href="./receipt-edit.html?id=${r.id}">Edit${lockNote}</a></td>`;
     html += `<tr>
       <td>${r.receipt_no}</td>
       <td>${new Date(r.receipt_date).toLocaleDateString("en-IN")}</td>
@@ -196,7 +199,7 @@ function renderFlat(rows) {
       <td>${r.further_head_id ? headsIndex.nameOf(r.further_head_id) : "-"}</td>
       <td>${r.payment_mode}</td>
       <td>${amountCell}</td>
-      <td><a href="./receipt-edit.html?id=${r.id}">Edit${lockNote}</a></td>
+      ${editCell}
     </tr>`;
   });
   html += `</tbody><tfoot><tr><td colspan="9">Total (excl. Inkind)</td><td>${fmtAmt(total)}</td><td></td></tr></tfoot></table>`;
@@ -298,8 +301,9 @@ document.getElementById("logoutBtn").onclick = async () => {
 };
 
 (async () => {
-  const profile = await requireRole(["clerk", "admin"]);
+  const profile = await requireRole(["clerk", "admin", "viewer"]);
   if (!profile) return;
+  isViewer = profile.role === "viewer";
   if (profile.role === "admin") document.getElementById("adminLink").classList.remove("hidden");
   headsIndex = await loadHeads();
 })();
