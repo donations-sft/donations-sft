@@ -70,12 +70,13 @@
 <!-- Receipt preview popup -->
 <div id="receiptModal" class="modal-overlay hidden">
   <div class="modal-box">
-    <h2>Receipt No. <span id="modalReceiptNo"></span></h2>
+    <h2>Receipt No. <span id="modalReceiptNo"></span> <span id="modalCancelledTag" class="pill hidden" style="background:#7a1f1f;color:#fff;">CANCELLED</span></h2>
     <img id="receiptPreviewImg" alt="Receipt preview" />
     <div class="actions-row">
       <button id="doPrintBtn">Print</button>
       <button id="whatsappBtn" class="secondary">Send on WhatsApp</button>
       <button id="emailBtn" class="secondary">Email</button>
+      <button id="cancelReceiptBtn" class="secondary hidden" style="background:#7a1f1f;color:#fff;">Cancel Receipt</button>
       <button id="closeModalBtn" class="secondary">Close</button>
     </div>
     <div id="shareMsg"></div>
@@ -137,6 +138,7 @@ let headsIndex = null;
 let currentReceipt = null;
 let lastReceiptCanvas = null;
 let rows = [];
+let isSuperAdmin = false;
 
 function fmtAmt(n) {
   return Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2 });
@@ -228,12 +230,13 @@ function renderTable(data) {
   data.forEach((r) => {
     const amountCell = r.payment_mode === "inkind" ? (r.item_description || "-") : fmtAmt(r.amount);
     const lockNote = r.printed ? ' <span class="pill">printed</span>' : "";
+    const cancelNote = r.cancelled ? ' <span class="pill" style="background:#7a1f1f;color:#fff;">CANCELLED</span>' : "";
     html += `<tr>
       <td>${r.receipt_no}</td>
       <td>${new Date(r.receipt_date).toLocaleDateString("en-IN")}</td>
       <td>${r.donor_name}</td>
       <td>${purposeLabel(r.main_head_id, r.sub_head_id, r.further_head_id)}</td>
-      <td>${amountCell}${lockNote}</td>
+      <td>${amountCell}${lockNote}${cancelNote}</td>
       <td><button class="secondary viewBtn" data-id="${r.id}">View / Print / Send</button></td>
     </tr>`;
   });
@@ -400,9 +403,44 @@ async function openReceipt(id) {
   lastReceiptCanvas = await captureReceiptImage();
   document.getElementById("receiptPreviewImg").src = lastReceiptCanvas.toDataURL("image/png");
   document.getElementById("modalReceiptNo").textContent = currentReceipt.receipt_no;
+  document.getElementById("modalCancelledTag").classList.toggle("hidden", !currentReceipt.cancelled);
+
+  const cancelBtn = document.getElementById("cancelReceiptBtn");
+  if (isSuperAdmin) {
+    cancelBtn.classList.remove("hidden");
+    cancelBtn.textContent = currentReceipt.cancelled ? "Un-cancel Receipt" : "Cancel Receipt";
+  } else {
+    cancelBtn.classList.add("hidden");
+  }
+
   document.getElementById("receiptModal").classList.remove("hidden");
   shareMsg("");
 }
+
+document.getElementById("cancelReceiptBtn").addEventListener("click", async () => {
+  const r = currentReceipt;
+  const btn = document.getElementById("cancelReceiptBtn");
+  const willCancel = !r.cancelled;
+  const confirmMsg = willCancel
+    ? `Cancel Receipt No. ${r.receipt_no}? It will stay on record marked CANCELLED, its number will never be reused, and it will stop counting in totals. This can be undone by a super admin.`
+    : `Un-cancel Receipt No. ${r.receipt_no}? It will count in totals again and can be edited.`;
+  if (!confirm(confirmMsg)) return;
+
+  btn.disabled = true;
+  const { data, error } = await supabaseClient.rpc(
+    willCancel ? "admin_cancel_receipt" : "admin_uncancel_receipt",
+    { p_receipt_id: r.id }
+  );
+  btn.disabled = false;
+  if (error) { alert(error.message); return; }
+
+  currentReceipt.cancelled = data.cancelled;
+  const idx = rows.findIndex((x) => x.id === r.id);
+  if (idx !== -1) rows[idx].cancelled = data.cancelled;
+  document.getElementById("modalCancelledTag").classList.toggle("hidden", !data.cancelled);
+  btn.textContent = data.cancelled ? "Un-cancel Receipt" : "Cancel Receipt";
+  renderTable(activeHeadTab ? rows.filter((x) => headsIndex.nameOf(x.main_head_id) === activeHeadTab) : rows);
+});
 
 document.getElementById("closeModalBtn").addEventListener("click", () => {
   document.getElementById("receiptModal").classList.add("hidden");
@@ -462,6 +500,7 @@ document.getElementById("logoutBtn").onclick = async () => {
   const profile = await requireRole(["clerk", "admin", "viewer"]);
   if (!profile) return;
   if (profile.role === "admin") document.getElementById("adminLink").classList.remove("hidden");
+  isSuperAdmin = profile.is_super_admin === true;
   headsIndex = await loadHeads();
 })();
 

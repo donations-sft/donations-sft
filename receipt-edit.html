@@ -28,9 +28,7 @@
 <div class="content">
   <div class="wide-card">
     <h2>Edit Receipt <span id="editReceiptNo"></span></h2>
-    <div id="lockBanner" class="msg error hidden">
-      This receipt is locked (already printed/shared). Only an admin can edit it now.
-    </div>
+    <div id="lockBanner" class="msg error hidden"></div>
 
     <label for="donorName">Donor Name *</label>
     <input id="donorName" type="text" />
@@ -563,8 +561,17 @@ document.getElementById("logoutBtn").onclick = async () => {
 
   renderHeadCascade(data.main_head_id, data.sub_head_id, data.further_head_id);
 
-  locked = profile.role === "clerk" && data.printed;
-  document.getElementById("lockBanner").classList.toggle("hidden", !locked);
+  const lockBanner = document.getElementById("lockBanner");
+  if (data.cancelled) {
+    locked = true;
+    lockBanner.textContent = "This receipt is CANCELLED. Ask a super admin to un-cancel it (Receipt Register) before editing.";
+  } else if (profile.role === "clerk" && data.printed) {
+    locked = true;
+    lockBanner.textContent = "This receipt is locked (already printed/shared). Only an admin can edit it now.";
+  } else {
+    locked = false;
+  }
+  lockBanner.classList.toggle("hidden", !locked);
   setFormDisabled(locked);
 })();
 
