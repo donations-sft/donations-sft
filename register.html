@@ -229,14 +229,15 @@ function renderTable(data) {
   </tr></thead><tbody>`;
   data.forEach((r) => {
     const amountCell = r.payment_mode === "inkind" ? (r.item_description || "-") : fmtAmt(r.amount);
-    const lockNote = r.printed ? ' <span class="pill">printed</span>' : "";
+    const lockNote = r.printed && !r.is_historical ? ' <span class="pill">printed</span>' : "";
     const cancelNote = r.cancelled ? ' <span class="pill" style="background:#7a1f1f;color:#fff;">CANCELLED</span>' : "";
+    const historicalNote = r.is_historical ? ' <span class="pill historical">HISTORICAL</span>' : "";
     html += `<tr>
       <td>${r.receipt_no}</td>
       <td>${new Date(r.receipt_date).toLocaleDateString("en-IN")}</td>
       <td>${r.donor_name}</td>
       <td>${purposeLabel(r.main_head_id, r.sub_head_id, r.further_head_id)}</td>
-      <td>${amountCell}${lockNote}${cancelNote}</td>
+      <td>${amountCell}${lockNote}${cancelNote}${historicalNote}</td>
       <td><button class="secondary viewBtn" data-id="${r.id}">View / Print / Send</button></td>
     </tr>`;
   });

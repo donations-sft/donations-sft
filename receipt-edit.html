@@ -562,7 +562,10 @@ document.getElementById("logoutBtn").onclick = async () => {
   renderHeadCascade(data.main_head_id, data.sub_head_id, data.further_head_id);
 
   const lockBanner = document.getElementById("lockBanner");
-  if (data.cancelled) {
+  if (data.is_historical) {
+    locked = true;
+    lockBanner.textContent = "This is an imported historical receipt and cannot be edited.";
+  } else if (data.cancelled) {
     locked = true;
     lockBanner.textContent = "This receipt is CANCELLED. Ask a super admin to un-cancel it (Receipt Register) before editing.";
   } else if (profile.role === "clerk" && data.printed) {

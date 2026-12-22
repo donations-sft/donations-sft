@@ -95,6 +95,12 @@
     <div id="nameChangeMsg"></div>
   </div>
 
+  <div class="wide-card hidden" id="importCard">
+    <h2>Import Historical Data</h2>
+    <p class="field-note">One-time bulk import of pre-app donation records (Super Admin only). Imported receipts keep their original receipt numbers and are permanently locked.</p>
+    <a href="./import.html"><button type="button">Open Import Tool</button></a>
+  </div>
+
   <div class="wide-card">
     <h2>Receipt Numbering</h2>
     <p class="field-note">Set this once before go-live, to whatever number comes after the last paper-book receipt in use at that time.</p>
@@ -407,6 +413,7 @@ let iAmSuperAdmin = false;
   const profile = await requireRole(["admin"]);
   if (!profile) return;
   iAmSuperAdmin = profile.is_super_admin === true;
+  if (iAmSuperAdmin) document.getElementById("importCard").classList.remove("hidden");
   const { data: { user } } = await supabaseClient.auth.getUser();
   document.getElementById("myEmail").textContent = user.email;
   document.getElementById("myNameInput").value = profile.full_name || "";

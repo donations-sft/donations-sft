@@ -66,6 +66,10 @@
       <div class="tile-title">Admin</div>
       <div class="tile-sub">Users, Heads, Settings</div>
     </a>
+    <a href="./import.html" class="tile tile-purple hidden" id="importTile">
+      <div class="tile-title">Import Historical Data</div>
+      <div class="tile-sub">Bulk-load pre-app records</div>
+    </a>
   </div>
 
   <div class="app-footer">
@@ -106,6 +110,9 @@ document.getElementById("logoutBtn").onclick = async () => {
   if (profile.role === "admin") {
     document.getElementById("adminLink").classList.remove("hidden");
     document.getElementById("adminTile").classList.remove("hidden");
+  }
+  if (profile.is_super_admin === true) {
+    document.getElementById("importTile").classList.remove("hidden");
   }
   if (profile.role === "viewer") {
     document.getElementById("newReceiptTile").classList.add("hidden");

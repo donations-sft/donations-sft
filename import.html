@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Import Historical Data — SFT Donations</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#b91c1c" />
+<link rel="icon" href="icons/icon-192.png" type="image/png" />
+<link rel="stylesheet" href="styles.css" />
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brandline"><img src="icons/icon-192.png" alt="SFT" /><div class="brand-text"><span>Shroffs Foundation Trust</span><img class="brand-tagline-img" src="icons/tagline-white.png" alt="Seva Sadbhav Vikas" /></div></div>
+  <nav>
+    <a href="./dashboard.html">Dashboard</a>
+    <a href="./admin.html">Admin</a>
+  </nav>
+  <button id="logoutBtn">Log Out</button>
+</div>
+
+<div class="content">
+
+  <div class="wide-card">
+    <h2>Import Historical Donation Data</h2>
+    <p class="field-note">
+      Super Admin only. The file never has to be shown to anyone outside the Trust — it is read
+      directly in this browser and only the finished receipts are sent to the database.
+      Imported receipts keep their original paper receipt number, are locked permanently
+      (no edit/reprint), and show up in every Report and total alongside new receipts.
+    </p>
+    <div id="accessMsg" class="msg error hidden"></div>
+  </div>
+
+  <div class="wide-card" id="step0Card">
+    <h2>Step 0 — Self-Check (optional)</h2>
+    <p class="field-note">
+      Not sure the file format lines up correctly? Export the Trust's own existing live data below in
+      this exact column layout, open it, and confirm each column sits under the right header
+      (Donor Name under "Donor Name", Main Head under "Main Head", etc.) before trusting the real
+      historical file to the same reader.
+    </p>
+    <button id="exportCurrentBtn" class="secondary">Export Current Data (Excel)</button>
+    <div id="exportMsg"></div>
+  </div>
+
+  <div class="wide-card" id="step1Card">
+    <h2>Step 1 — Upload File</h2>
+    <p class="field-note">
+      Expected columns (any order, header row anywhere in the first few rows): Receipt No, Receipt Date,
+      Donor Name, Organisation, Phone, City, Address, PAN No, Main Head, Sub Head, Further Head, Mode, Amt,
+      Item Description.
+    </p>
+    <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" />
+    <div id="parseMsg"></div>
+  </div>
+
+  <div class="wide-card hidden" id="step2Card">
+    <h2>Step 2 — Match Heads</h2>
+    <p class="field-note">
+      Every distinct Main / Sub / Further Head combination found in the file, checked against your
+      current head list. Only exact text matches are accepted automatically — anything else
+      (spelling, spacing, wording) needs you to pick the correct current head once below.
+    </p>
+    <div id="headMatchArea"></div>
+    <button id="confirmMappingBtn" style="margin-top:12px;">Confirm Mappings</button>
+    <div id="mappingMsg"></div>
+  </div>
+
+  <div class="wide-card hidden" id="step3Card">
+    <h2>Step 3 — Preview &amp; Validate</h2>
+    <div id="validateSummary"></div>
+    <div id="problemArea" style="margin-top:14px;"></div>
+    <div class="actions-row" style="margin-top:10px;">
+      <button id="showAllRowsBtn" class="secondary">Show Full Preview</button>
+    </div>
+    <div id="fullPreviewArea" style="margin-top:14px; max-height:480px; overflow:auto;"></div>
+  </div>
+
+  <div class="wide-card hidden" id="step4Card">
+    <h2>Step 4 — Import</h2>
+    <p class="field-note">Only rows with no problems above will be imported. This cannot be bulk-undone — cancel individual receipts afterward if needed.</p>
+    <button id="startImportBtn">Start Import</button>
+    <div id="importProgress" style="margin-top:12px;"></div>
+    <div id="importSummary" style="margin-top:12px;"></div>
+    <div id="failedRowsArea" style="margin-top:12px;"></div>
+  </div>
+
+  <div class="wide-card hidden" id="step5Card">
+    <h2>Step 5 — Receipt Numbering</h2>
+    <div id="numberingMsg"></div>
+    <button id="bumpNextNoBtn" class="hidden">Update Next Receipt No.</button>
+  </div>
+
+  <div class="app-footer">
+    Powered by <a href="https://anyapps.in" target="_blank" rel="noopener">AnyApps</a>
+    &middot; <a href="./privacy.html">Privacy Policy</a>
+    &middot; Support: <a href="mailto:info.anyapps@gmail.com">info.anyapps@gmail.com</a>
+  </div>
+</div>
+
+<script src="supabase-client.js"></script>
+<script src="heads.js"></script>
+<script>
+let headsIndex = null;
+
+const COLUMN_HEADERS = ["Receipt No", "Receipt Date", "Donor Name", "Organisation", "Phone", "City",
+  "Address", "PAN No", "Main Head", "Sub Head", "Further Head", "Mode", "Amt", "Item Description"];
+
+const HEADER_ALIASES = {
+  receipt_no: ["receipt no", "receipt no.", "receiptno", "receipt number"],
+  receipt_date: ["receipt date", "date"],
+  donor_name: ["donor name", "name"],
+  donor_organisation: ["organisation", "organization"],
+  donor_phone: ["phone", "mobile", "contact"],
+  donor_city: ["city"],
+  donor_address: ["address"],
+  donor_pan: ["pan no", "pan"],
+  donor_email: ["email"],
+  main_head_text: ["main head"],
+  sub_head_text: ["sub head"],
+  further_head_text: ["further head"],
+  payment_mode_text: ["mode", "payment mode"],
+  amount: ["amt", "amount"],
+  item_description: ["item description", "item", "description"],
+  cheque_dd_no: ["cheque no", "cheque/dd no", "cheque dd no", "txn id", "transaction no"],
+  cheque_date: ["cheque date", "txn date"],
+  cheque_bank: ["bank", "drawn on", "cheque bank"]
+};
+
+const REQUIRED_COLUMNS = ["receipt_no", "receipt_date", "donor_name", "main_head_text", "payment_mode_text", "amount"];
+
+const MODE_MAP = {
+  "cash": "cash",
+  "cheque": "cheque", "cheque/dd": "cheque", "cheque / dd": "cheque", "dd": "cheque",
+  "online": "online", "neft": "online", "rtgs": "online", "upi": "online", "imps": "online",
+  "inkind": "inkind", "in kind": "inkind", "in-kind": "inkind"
+};
+
+function normHeader(s) {
+  return String(s == null ? "" : s).trim().toLowerCase().replace(/\s+/g, " ").replace(/\.$/, "");
+}
+
+function capitalize(s) {
+  if (!s) return "";
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function excelSerialToDate(n) {
+  const utcDays = Math.floor(n - 25569);
+  const utcValue = utcDays * 86400;
+  return new Date(utcValue * 1000);
+}
+
+function toIsoDate(d) {
+  const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, "0"), day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function cellToField(value, fieldKey) {
+  if (value === "" || value === null || value === undefined) return "";
+  const isDateField = fieldKey === "receipt_date" || fieldKey === "cheque_date";
+  if (value instanceof Date) return isDateField ? toIsoDate(value) : String(value);
+  if (typeof value === "number") {
+    if (isDateField) return toIsoDate(excelSerialToDate(value));
+    if (fieldKey === "amount") return value;
+    return Number.isInteger(value) ? String(value) : String(value);
+  }
+  return String(value).trim();
+}
+
+// ── Step 0: export current live data in the same 14-column shape ──────────
+document.getElementById("exportCurrentBtn").addEventListener("click", async () => {
+  const msg = document.getElementById("exportMsg");
+  msg.textContent = "Exporting…"; msg.className = "msg info";
+
+  const { data, error } = await supabaseClient.from("receipts").select("*").order("receipt_no");
+  if (error) { msg.textContent = error.message; msg.className = "msg error"; return; }
+
+  const rows = [COLUMN_HEADERS];
+  data.forEach((r) => {
+    rows.push([
+      r.receipt_no,
+      r.receipt_date,
+      r.donor_name,
+      r.donor_organisation || "",
+      r.donor_phone || "",
+      r.donor_city || "",
+      r.donor_address || "",
+      r.donor_pan || "",
+      headsIndex.nameOf(r.main_head_id) || "",
+      r.sub_head_id ? headsIndex.nameOf(r.sub_head_id) : "",
+      r.further_head_id ? headsIndex.nameOf(r.further_head_id) : "",
+      capitalize(r.payment_mode),
+      r.amount || "",
+      r.item_description || ""
+    ]);
+  });
+
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Receipts");
+  XLSX.writeFile(wb, "sft-current-data-export.xlsx");
+  msg.textContent = `Exported ${data.length} receipt(s). Re-upload this file in Step 1 to test the reader against known-correct data.`;
+  msg.className = "msg info";
+});
+
+// ── Step 1: parse the uploaded file ─────────────────────────────────────
+let parsedRows = [];     // { excelRow, fields:{...}, errors:[], chainKey, ready }
+let headChains = new Map(); // chainKey -> { mainText, subText, furtherText, main_head_id, sub_head_id, further_head_id, matched }
+
+function findColMap(headerRow) {
+  const colMap = {};
+  headerRow.forEach((cell, idx) => {
+    const norm = normHeader(cell);
+    if (!norm) return;
+    for (const [fieldKey, aliases] of Object.entries(HEADER_ALIASES)) {
+      if (aliases.includes(norm) && colMap[fieldKey] === undefined) {
+        colMap[fieldKey] = idx;
+      }
+    }
+  });
+  return colMap;
+}
+
+function parseWorkbook(aoa) {
+  let headerRowIdx = -1;
+  for (let i = 0; i < Math.min(10, aoa.length); i++) {
+    const norm = (aoa[i] || []).map(normHeader);
+    if (norm.some((n) => HEADER_ALIASES.receipt_no.includes(n))) { headerRowIdx = i; break; }
+  }
+  if (headerRowIdx === -1) {
+    return { error: "Could not find a 'Receipt No' column header in the first 10 rows of the file." };
+  }
+
+  const colMap = findColMap(aoa[headerRowIdx]);
+  const missing = REQUIRED_COLUMNS.filter((k) => colMap[k] === undefined);
+  if (missing.length) {
+    return { error: "Missing required column(s): " + missing.join(", ") + ". Found headers: " + aoa[headerRowIdx].filter(Boolean).join(", ") };
+  }
+
+  const rows = [];
+  for (let r = headerRowIdx + 1; r < aoa.length; r++) {
+    const raw = aoa[r] || [];
+    const isBlank = raw.every((c) => c === "" || c === null || c === undefined);
+    if (isBlank) continue;
+
+    const get = (key) => colMap[key] !== undefined ? cellToField(raw[colMap[key]], key) : "";
+    const fields = {
+      receipt_no: get("receipt_no"),
+      receipt_date: get("receipt_date"),
+      donor_name: get("donor_name"),
+      donor_organisation: get("donor_organisation"),
+      donor_phone: get("donor_phone"),
+      donor_city: get("donor_city"),
+      donor_address: get("donor_address"),
+      donor_pan: get("donor_pan"),
+      donor_email: get("donor_email"),
+      main_head_text: get("main_head_text"),
+      sub_head_text: get("sub_head_text"),
+      further_head_text: get("further_head_text"),
+      payment_mode_text: get("payment_mode_text"),
+      amount: get("amount"),
+      item_description: get("item_description"),
+      cheque_dd_no: get("cheque_dd_no"),
+      cheque_date: get("cheque_date"),
+      cheque_bank: get("cheque_bank")
+    };
+
+    const errors = [];
+    const receiptNoInt = parseInt(fields.receipt_no, 10);
+    if (!fields.receipt_no || isNaN(receiptNoInt) || String(receiptNoInt) !== String(fields.receipt_no).trim()) {
+      errors.push("Receipt No. missing or not a whole number");
+    }
+    if (!fields.receipt_date || isNaN(Date.parse(fields.receipt_date))) {
+      errors.push("Receipt Date missing or unreadable");
+    }
+    if (!fields.donor_name) errors.push("Donor Name missing");
+    if (!fields.main_head_text) errors.push("Main Head missing");
+
+    const modeNorm = MODE_MAP[String(fields.payment_mode_text).trim().toLowerCase()];
+    if (!modeNorm) errors.push(`Mode "${fields.payment_mode_text}" not recognised (Cash/Cheque/Online/Inkind)`);
+
+    if (modeNorm === "inkind") {
+      if (!fields.item_description) errors.push("Item Description required for Inkind rows");
+    } else {
+      const amt = parseFloat(fields.amount);
+      if (!fields.amount || isNaN(amt) || amt <= 0) errors.push("Amt missing or not a valid positive number");
+    }
+
+    const chainKey = [fields.main_head_text.trim(), fields.sub_head_text.trim(), fields.further_head_text.trim()].join("|||");
+
+    rows.push({
+      excelRow: r + 1,
+      fields,
+      modeNorm,
+      receiptNoInt,
+      errors,
+      chainKey
+    });
+  }
+
+  return { headerRowIdx, colMap, rows };
+}
+
+document.getElementById("fileInput").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  const msg = document.getElementById("parseMsg");
+  if (!file) return;
+
+  msg.textContent = "Reading file…"; msg.className = "msg info";
+  ["step2Card", "step3Card", "step4Card", "step5Card"].forEach((id) => document.getElementById(id).classList.add("hidden"));
+
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: "array", cellDates: true });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "" });
+
+    const result = parseWorkbook(aoa);
+    if (result.error) { msg.textContent = result.error; msg.className = "msg error"; return; }
+
+    parsedRows = result.rows;
+    msg.textContent = `Read ${parsedRows.length} data row(s) from "${file.name}".`;
+    msg.className = "msg info";
+
+    buildHeadChains();
+  } catch (err) {
+    msg.textContent = "Could not read this file: " + err.message;
+    msg.className = "msg error";
+  }
+});
+
+// ── Step 2: head matching ───────────────────────────────────────────────
+function exactFind(list, text) {
+  return list.find((h) => h.name === text);
+}
+
+function matchChain(mainText, subText, furtherText) {
+  const result = { main_head_id: null, sub_head_id: null, further_head_id: null, matched: false };
+  if (!mainText) return result;
+
+  const main = exactFind(headsIndex.mainHeads, mainText);
+  if (!main) return result;
+
+  if (!subText) { result.main_head_id = main.id; result.matched = true; return result; }
+
+  const sub = exactFind(headsIndex.childrenOf(main.id), subText);
+  if (!sub) return result;
+
+  if (!furtherText) { result.main_head_id = main.id; result.sub_head_id = sub.id; result.matched = true; return result; }
+
+  const further = exactFind(headsIndex.childrenOf(sub.id), furtherText);
+  if (!further) return result;
+
+  result.main_head_id = main.id;
+  result.sub_head_id = sub.id;
+  result.further_head_id = further.id;
+  result.matched = true;
+  return result;
+}
+
+function buildHeadChains() {
+  headChains = new Map();
+  parsedRows.forEach((row) => {
+    if (!headChains.has(row.chainKey)) {
+      const [mainText, subText, furtherText] = row.chainKey.split("|||");
+      const m = matchChain(mainText, subText, furtherText);
+      headChains.set(row.chainKey, { mainText, subText, furtherText, ...m });
+    }
+  });
+  renderHeadMatchArea();
+  document.getElementById("step2Card").classList.remove("hidden");
+}
+
+function renderHeadMatchArea() {
+  const area = document.getElementById("headMatchArea");
+  const entries = Array.from(headChains.entries());
+  let html = `<table class="report-table"><thead><tr>
+    <th>Main Head (in file)</th><th>Sub Head (in file)</th><th>Further Head (in file)</th><th>Status</th><th>Map To</th>
+  </tr></thead><tbody>`;
+
+  entries.forEach(([key, c]) => {
+    const statusCell = c.matched
+      ? '<span class="pill ok">Matches</span>'
+      : '<span class="pill">Needs Mapping</span>';
+
+    let mapCell = "-";
+    if (!c.matched) {
+      mapCell = `
+        <select class="mapMain" data-key="${encodeURIComponent(key)}"></select>
+        <select class="mapSub hidden" data-key="${encodeURIComponent(key)}"></select>
+        <select class="mapFurther hidden" data-key="${encodeURIComponent(key)}"></select>
+      `;
+    }
+
+    html += `<tr>
+      <td>${c.mainText || "-"}</td>
+      <td>${c.subText || "-"}</td>
+      <td>${c.furtherText || "-"}</td>
+      <td>${statusCell}</td>
+      <td>${mapCell}</td>
+    </tr>`;
+  });
+  html += "</tbody></table>";
+  area.innerHTML = html;
+
+  entries.forEach(([key, c]) => {
+    if (c.matched) return;
+    const encKey = encodeURIComponent(key);
+    const mainSel = area.querySelector(`.mapMain[data-key="${encKey}"]`);
+    const subSel = area.querySelector(`.mapSub[data-key="${encKey}"]`);
+    const furtherSel = area.querySelector(`.mapFurther[data-key="${encKey}"]`);
+
+    populateSelect(mainSel, headsIndex.mainHeads, "— Select Main Head —");
+
+    mainSel.addEventListener("change", () => {
+      const children = mainSel.value ? headsIndex.childrenOf(mainSel.value) : [];
+      furtherSel.classList.add("hidden");
+      furtherSel.innerHTML = "";
+      if (children.length) {
+        populateSelect(subSel, children, "— Select Sub Head —");
+        subSel.classList.remove("hidden");
+      } else {
+        subSel.classList.add("hidden");
+        subSel.innerHTML = "";
+      }
+    });
+
+    subSel.addEventListener("change", () => {
+      const children = subSel.value ? headsIndex.childrenOf(subSel.value) : [];
+      if (children.length) {
+        populateSelect(furtherSel, children, "— Select Head —");
+        furtherSel.classList.remove("hidden");
+      } else {
+        furtherSel.classList.add("hidden");
+        furtherSel.innerHTML = "";
+      }
+    });
+  });
+}
+
+document.getElementById("confirmMappingBtn").addEventListener("click", () => {
+  const msg = document.getElementById("mappingMsg");
+  const area = document.getElementById("headMatchArea");
+  let allResolved = true;
+
+  headChains.forEach((c, key) => {
+    if (c.matched) return;
+    const encKey = encodeURIComponent(key);
+    const mainSel = area.querySelector(`.mapMain[data-key="${encKey}"]`);
+    const subSel = area.querySelector(`.mapSub[data-key="${encKey}"]`);
+    const furtherSel = area.querySelector(`.mapFurther[data-key="${encKey}"]`);
+
+    const mainId = mainSel.value || null;
+    const subId = !subSel.classList.contains("hidden") ? (subSel.value || null) : null;
+    const furtherId = !furtherSel.classList.contains("hidden") ? (furtherSel.value || null) : null;
+
+    const needsSub = !!c.subText;
+    const needsFurther = !!c.furtherText;
+
+    if (!mainId || (needsSub && !subId) || (needsFurther && !furtherId)) {
+      allResolved = false;
+      return;
+    }
+
+    c.main_head_id = mainId;
+    c.sub_head_id = subId;
+    c.further_head_id = furtherId;
+    c.matched = true;
+  });
+
+  if (!allResolved) {
+    msg.textContent = "Every row marked \"Needs Mapping\" must have a head selected before continuing.";
+    msg.className = "msg error";
+    return;
+  }
+
+  msg.textContent = "All heads mapped.";
+  msg.className = "msg info";
+  renderHeadMatchArea();
+  runValidation();
+});
+
+// ── Step 3: validate (duplicates, apply head mapping) ──────────────────
+async function runValidation() {
+  const summary = document.getElementById("validateSummary");
+  summary.textContent = "Checking for duplicate receipt numbers already in the system…";
+  document.getElementById("step3Card").classList.remove("hidden");
+
+  // apply resolved head ids onto each row
+  parsedRows.forEach((row) => {
+    const chain = headChains.get(row.chainKey);
+    row.main_head_id = chain.main_head_id;
+    row.sub_head_id = chain.sub_head_id;
+    row.further_head_id = chain.further_head_id;
+  });
+
+  // duplicate receipt numbers WITHIN the file
+  const countByNo = {};
+  parsedRows.forEach((row) => {
+    if (isNaN(row.receiptNoInt)) return;
+    countByNo[row.receiptNoInt] = (countByNo[row.receiptNoInt] || 0) + 1;
+  });
+  parsedRows.forEach((row) => {
+    if (countByNo[row.receiptNoInt] > 1) row.errors.push("Duplicate Receipt No. within this file");
+  });
+
+  // duplicate receipt numbers already in the database, checked in chunks
+  const allNos = [...new Set(parsedRows.map((r) => r.receiptNoInt).filter((n) => !isNaN(n)))];
+  const existing = new Set();
+  for (let i = 0; i < allNos.length; i += 300) {
+    const chunk = allNos.slice(i, i + 300);
+    const { data, error } = await supabaseClient.from("receipts").select("receipt_no").in("receipt_no", chunk);
+    if (error) { summary.innerHTML = `<div class="msg error">${error.message}</div>`; return; }
+    data.forEach((d) => existing.add(d.receipt_no));
+  }
+  parsedRows.forEach((row) => {
+    if (existing.has(row.receiptNoInt)) row.errors.push("Receipt No. already exists in the system");
+  });
+
+  parsedRows.forEach((row) => { row.ready = row.errors.length === 0; });
+
+  const readyCount = parsedRows.filter((r) => r.ready).length;
+  const problemCount = parsedRows.length - readyCount;
+
+  summary.innerHTML = `
+    <table class="report-table"><tbody>
+      <tr><td>Total rows read</td><td>${parsedRows.length}</td></tr>
+      <tr><td>Ready to import</td><td>${readyCount}</td></tr>
+      <tr><td>Rows with problems (will be skipped)</td><td>${problemCount}</td></tr>
+    </tbody></table>
+  `;
+
+  renderProblemRows();
+  document.getElementById("step4Card").classList.toggle("hidden", readyCount === 0);
+}
+
+function renderProblemRows() {
+  const area = document.getElementById("problemArea");
+  const problems = parsedRows.filter((r) => !r.ready);
+  if (!problems.length) { area.innerHTML = "<p class=\"field-note\">No problems found.</p>"; return; }
+
+  let html = `<h3 style="margin-bottom:8px;">Rows with problems (excel row no. shown; these will be skipped)</h3>
+    <table class="report-table"><thead><tr><th>Row</th><th>Receipt No</th><th>Donor</th><th>Problem(s)</th></tr></thead><tbody>`;
+  problems.slice(0, 500).forEach((r) => {
+    html += `<tr><td>${r.excelRow}</td><td>${r.fields.receipt_no}</td><td>${r.fields.donor_name}</td><td>${r.errors.join("; ")}</td></tr>`;
+  });
+  html += "</tbody></table>";
+  if (problems.length > 500) html += `<p class="field-note">Showing first 500 of ${problems.length} problem rows.</p>`;
+  area.innerHTML = html;
+}
+
+document.getElementById("showAllRowsBtn").addEventListener("click", () => {
+  const area = document.getElementById("fullPreviewArea");
+  const capped = parsedRows.slice(0, 1000);
+  let html = `<table class="report-table"><thead><tr>
+    <th>Row</th><th>Receipt No</th><th>Date</th><th>Donor</th><th>Main Head</th><th>Sub Head</th><th>Further Head</th><th>Mode</th><th>Amt</th><th>Status</th>
+  </tr></thead><tbody>`;
+  capped.forEach((r) => {
+    const status = r.ready ? '<span class="pill ok">Ready</span>' : `<span class="pill">${r.errors.join("; ")}</span>`;
+    html += `<tr>
+      <td>${r.excelRow}</td><td>${r.fields.receipt_no}</td><td>${r.fields.receipt_date}</td><td>${r.fields.donor_name}</td>
+      <td>${r.fields.main_head_text}</td><td>${r.fields.sub_head_text}</td><td>${r.fields.further_head_text}</td>
+      <td>${r.fields.payment_mode_text}</td><td>${r.fields.amount}</td><td>${status}</td>
+    </tr>`;
+  });
+  html += "</tbody></table>";
+  if (parsedRows.length > 1000) html += `<p class="field-note">Showing first 1000 of ${parsedRows.length} rows.</p>`;
+  area.innerHTML = html;
+});
+
+// ── Step 4: import ──────────────────────────────────────────────────────
+document.getElementById("startImportBtn").addEventListener("click", async () => {
+  const btn = document.getElementById("startImportBtn");
+  const progress = document.getElementById("importProgress");
+  const summaryEl = document.getElementById("importSummary");
+  const failedEl = document.getElementById("failedRowsArea");
+
+  const toImport = parsedRows.filter((r) => r.ready);
+  if (!toImport.length) { progress.textContent = "Nothing to import."; return; }
+  if (!confirm(`Import ${toImport.length} historical receipt(s) now? This cannot be bulk-undone.`)) return;
+
+  btn.disabled = true;
+  let successCount = 0;
+  const failures = [];
+  let maxImportedNo = 0;
+
+  for (let i = 0; i < toImport.length; i++) {
+    const row = toImport[i];
+    progress.textContent = `Importing row ${i + 1} of ${toImport.length} (Receipt No. ${row.fields.receipt_no})…`;
+
+    const isInkind = row.modeNorm === "inkind";
+    const { error } = await supabaseClient.rpc("admin_import_receipt", {
+      p_receipt_no: row.receiptNoInt,
+      p_receipt_date: row.fields.receipt_date,
+      p_donor_name: row.fields.donor_name,
+      p_donor_address: row.fields.donor_address || null,
+      p_donor_city: row.fields.donor_city || null,
+      p_donor_phone: row.fields.donor_phone || null,
+      p_donor_pan: row.fields.donor_pan || null,
+      p_donor_email: row.fields.donor_email || null,
+      p_donor_organisation: row.fields.donor_organisation || null,
+      p_amount: isInkind ? null : parseFloat(row.fields.amount),
+      p_payment_mode: row.modeNorm,
+      p_cheque_dd_no: row.fields.cheque_dd_no || null,
+      p_cheque_date: row.fields.cheque_date || null,
+      p_cheque_bank: row.fields.cheque_bank || null,
+      p_main_head_id: row.main_head_id,
+      p_sub_head_id: row.sub_head_id,
+      p_further_head_id: row.further_head_id,
+      p_item_description: isInkind ? row.fields.item_description : null
+    });
+
+    if (error) {
+      failures.push({ row, reason: error.message });
+    } else {
+      successCount++;
+      if (row.receiptNoInt > maxImportedNo) maxImportedNo = row.receiptNoInt;
+    }
+  }
+
+  btn.disabled = false;
+  progress.textContent = "Import finished.";
+  summaryEl.innerHTML = `<table class="report-table"><tbody>
+    <tr><td>Imported successfully</td><td>${successCount}</td></tr>
+    <tr><td>Failed</td><td>${failures.length}</td></tr>
+  </tbody></table>`;
+
+  if (failures.length) {
+    let html = `<h3>Failed rows</h3><table class="report-table"><thead><tr><th>Receipt No</th><th>Donor</th><th>Reason</th></tr></thead><tbody>`;
+    failures.forEach((f) => {
+      html += `<tr><td>${f.row.fields.receipt_no}</td><td>${f.row.fields.donor_name}</td><td>${f.reason}</td></tr>`;
+    });
+    html += "</tbody></table>";
+    failedEl.innerHTML = html;
+  } else {
+    failedEl.innerHTML = "";
+  }
+
+  if (successCount > 0) await showNumberingStep(maxImportedNo);
+});
+
+// ── Step 5: receipt numbering ───────────────────────────────────────────
+async function showNumberingStep(maxImportedNo) {
+  const card = document.getElementById("step5Card");
+  const msg = document.getElementById("numberingMsg");
+  const btn = document.getElementById("bumpNextNoBtn");
+  card.classList.remove("hidden");
+
+  const { data: currentNext, error } = await supabaseClient.rpc("admin_get_next_receipt_no");
+  if (error) { msg.textContent = error.message; msg.className = "msg error"; return; }
+
+  const suggested = maxImportedNo + 1;
+  if (suggested > currentNext) {
+    msg.innerHTML = `Highest imported Receipt No. is <strong>${maxImportedNo}</strong>. Current "Next Receipt No." is <strong>${currentNext}</strong> — it should be moved forward to <strong>${suggested}</strong> so new live entries don't collide with imported numbers.`;
+    btn.classList.remove("hidden");
+    btn.onclick = async () => {
+      btn.disabled = true;
+      const { error: setErr } = await supabaseClient.rpc("admin_set_next_receipt_no", { p_value: suggested });
+      btn.disabled = false;
+      if (setErr) { msg.textContent = setErr.message; msg.className = "msg error"; return; }
+      msg.innerHTML = `Next Receipt No. is now <strong>${suggested}</strong>.`;
+      btn.classList.add("hidden");
+    };
+  } else {
+    msg.innerHTML = `Highest imported Receipt No. is <strong>${maxImportedNo}</strong>. Current "Next Receipt No." (${currentNext}) is already higher — no change needed.`;
+    btn.classList.add("hidden");
+  }
+}
+
+document.getElementById("logoutBtn").onclick = async () => {
+  await supabaseClient.auth.signOut();
+  window.location.href = "./index.html";
+};
+
+(async () => {
+  const profile = await requireRole(["admin"]);
+  if (!profile) return;
+
+  if (profile.is_super_admin !== true) {
+    document.getElementById("accessMsg").textContent = "Only the Super Admin can use this page.";
+    document.getElementById("accessMsg").classList.remove("hidden");
+    ["step0Card", "step1Card"].forEach((id) => document.getElementById(id).classList.add("hidden"));
+    return;
+  }
+
+  headsIndex = await loadHeads();
+})();
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./service-worker.js");
+</script>
+</body>
+</html>

@@ -186,9 +186,10 @@ function renderFlat(rows) {
   rows.forEach((r) => {
     const amountCell = r.payment_mode === "inkind" ? (r.item_description || "-") : fmtAmt(r.amount);
     if (!r.cancelled) total += Number(r.amount) || 0;
-    const lockNote = r.printed ? ' <span class="pill">printed</span>' : "";
+    const lockNote = r.printed && !r.is_historical ? ' <span class="pill">printed</span>' : "";
     const cancelNote = r.cancelled ? ' <span class="pill" style="background:#7a1f1f;color:#fff;">CANCELLED</span>' : "";
-    const editCell = isViewer ? "" : (r.cancelled ? "<td>Cancelled</td>" : `<td><a href="./receipt-edit.html?id=${r.id}">Edit${lockNote}</a></td>`);
+    const historicalNote = r.is_historical ? ' <span class="pill historical">HISTORICAL</span>' : "";
+    const editCell = isViewer ? "" : (r.cancelled ? "<td>Cancelled</td>" : r.is_historical ? "<td>Locked</td>" : `<td><a href="./receipt-edit.html?id=${r.id}">Edit${lockNote}</a></td>`);
     html += `<tr>
       <td>${r.receipt_no}</td>
       <td>${new Date(r.receipt_date).toLocaleDateString("en-IN")}</td>
@@ -199,7 +200,7 @@ function renderFlat(rows) {
       <td>${r.sub_head_id ? headsIndex.nameOf(r.sub_head_id) : "-"}</td>
       <td>${r.further_head_id ? headsIndex.nameOf(r.further_head_id) : "-"}</td>
       <td>${r.payment_mode}</td>
-      <td>${amountCell}${cancelNote}</td>
+      <td>${amountCell}${cancelNote}${historicalNote}</td>
       ${editCell}
     </tr>`;
   });
@@ -284,7 +285,7 @@ document.getElementById("csvBtn").addEventListener("click", () => {
     const fields = [r.receipt_no, r.receipt_date, r.donor_name, r.donor_organisation || "", r.donor_phone || "", r.donor_city || "",
       r.donor_address || "", r.donor_pan || "",
       headsIndex.nameOf(r.main_head_id) || "", r.sub_head_id ? headsIndex.nameOf(r.sub_head_id) : "", r.further_head_id ? headsIndex.nameOf(r.further_head_id) : "",
-      r.payment_mode, r.amount || "", r.item_description || "", r.cancelled ? "Cancelled" : "Active"];
+      r.payment_mode, r.amount || "", r.item_description || "", r.cancelled ? "Cancelled" : (r.is_historical ? "Historical" : "Active")];
     csv += fields.map((f) => `"${String(f).replace(/"/g, '""')}"`).join(",") + "\n";
   });
   const blob = new Blob([csv], { type: "text/csv" });

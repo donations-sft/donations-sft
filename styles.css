@@ -234,6 +234,7 @@ table.report-table tfoot td {
   color: #a11;
 }
 .pill.ok { background: #eef6ee; color: #246; }
+.pill.historical { background: #ede7f6; color: #4a2e82; }
 
 .ac-wrap { position: relative; }
 .ac-list {
@@ -341,6 +342,7 @@ table.report-table tfoot td {
 .tile-blue { background: linear-gradient(135deg, #2a5a8c, #1d3f63); }
 .tile-teal { background: linear-gradient(135deg, #1f7a68, #15584b); }
 .tile-gold { background: linear-gradient(135deg, #b8860b, #8a6508); }
+.tile-purple { background: linear-gradient(135deg, #5b3a8c, #3e2763); }
 
 .actions-row {
   display: flex;
