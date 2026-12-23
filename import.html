@@ -160,6 +160,28 @@ function toIsoDate(d) {
   return `${y}-${m}-${day}`;
 }
 
+function isoFromParts(y, mo, d) {
+  const yy = parseInt(y, 10), mm = parseInt(mo, 10), dd = parseInt(d, 10);
+  if (!yy || mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+  return `${yy}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+}
+
+// Only accepts UNAMBIGUOUS text date formats -- ISO (yyyy-mm-dd) or the
+// Indian day-month-year convention this app uses everywhere else
+// (toLocaleDateString("en-IN")). Never falls back to JS's native Date
+// parser for a dashed/slashed string -- that guesses month-first and
+// silently turns e.g. "07-04-2021" (7 Apr) into 4 Jul. Anything that
+// doesn't match either pattern returns null so the caller can flag it
+// instead of guessing.
+function parseDateText(s) {
+  s = String(s).trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return isoFromParts(m[1], m[2], m[3]);
+  m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
+  if (m) return isoFromParts(m[3], m[2], m[1]);
+  return null;
+}
+
 function cellToField(value, fieldKey) {
   if (value === "" || value === null || value === undefined) return "";
   const isDateField = fieldKey === "receipt_date" || fieldKey === "cheque_date";
@@ -169,7 +191,12 @@ function cellToField(value, fieldKey) {
     if (fieldKey === "amount") return value;
     return Number.isInteger(value) ? String(value) : String(value);
   }
-  return String(value).trim();
+  const text = String(value).trim();
+  if (isDateField) {
+    const parsed = parseDateText(text);
+    return parsed !== null ? parsed : text; // leave unparseable text as-is -- validation below will flag it
+  }
+  return text;
 }
 
 // ── Step 0: export current live data in the same 14-column shape ──────────
@@ -275,8 +302,8 @@ function parseWorkbook(aoa) {
     if (!fields.receipt_no || isNaN(receiptNoInt) || String(receiptNoInt) !== String(fields.receipt_no).trim()) {
       errors.push("Receipt No. missing or not a whole number");
     }
-    if (!fields.receipt_date || isNaN(Date.parse(fields.receipt_date))) {
-      errors.push("Receipt Date missing or unreadable");
+    if (!fields.receipt_date || !/^\d{4}-\d{2}-\d{2}$/.test(fields.receipt_date)) {
+      errors.push(`Receipt Date "${fields.receipt_date}" not recognised -- use a real Excel date cell, or text as DD-MM-YYYY / DD/MM/YYYY / YYYY-MM-DD`);
     }
     if (!fields.donor_name) errors.push("Donor Name missing");
     if (!fields.main_head_text) errors.push("Main Head missing");
