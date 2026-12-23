@@ -176,6 +176,16 @@ function fmtAmt(n) {
   return Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2 });
 }
 
+// receipt_date comes from Postgres as "yyyy-mm-dd" text -- split it directly
+// rather than going through `new Date(...)` (locale/timezone dependent, and
+// not zero-padded) so screen + CSV always show the same DD-MM-YYYY.
+function fmtDateDDMMYYYY(isoStr) {
+  if (!isoStr) return "";
+  const [y, m, d] = String(isoStr).split("-");
+  if (!y || !m || !d) return isoStr;
+  return `${d}-${m}-${y}`;
+}
+
 function renderFlat(rows) {
   const editCol = isViewer ? "" : "<th></th>";
   let html = `<table class="report-table"><thead><tr>
@@ -192,7 +202,7 @@ function renderFlat(rows) {
     const editCell = isViewer ? "" : (r.cancelled ? "<td>Cancelled</td>" : r.is_historical ? "<td>Locked</td>" : `<td><a href="./receipt-edit.html?id=${r.id}">Edit${lockNote}</a></td>`);
     html += `<tr>
       <td>${r.receipt_no}</td>
-      <td>${new Date(r.receipt_date).toLocaleDateString("en-IN")}</td>
+      <td>${fmtDateDDMMYYYY(r.receipt_date)}</td>
       <td>${r.donor_name}</td>
       <td>${r.donor_organisation || "-"}</td>
       <td>${r.donor_city || "-"}</td>
@@ -282,7 +292,7 @@ document.getElementById("csvBtn").addEventListener("click", () => {
   if (!lastRows.length) { alert("Run a report first."); return; }
   let csv = "Receipt No,Date,Donor,Organisation,Phone,City,Address,PAN,Main Head,Sub Head,Further Head,Mode,Amount,Item Description,Status\n";
   lastRows.forEach((r) => {
-    const fields = [r.receipt_no, r.receipt_date, r.donor_name, r.donor_organisation || "", r.donor_phone || "", r.donor_city || "",
+    const fields = [r.receipt_no, fmtDateDDMMYYYY(r.receipt_date), r.donor_name, r.donor_organisation || "", r.donor_phone || "", r.donor_city || "",
       r.donor_address || "", r.donor_pan || "",
       headsIndex.nameOf(r.main_head_id) || "", r.sub_head_id ? headsIndex.nameOf(r.sub_head_id) : "", r.further_head_id ? headsIndex.nameOf(r.further_head_id) : "",
       r.payment_mode, r.amount || "", r.item_description || "", r.cancelled ? "Cancelled" : (r.is_historical ? "Historical" : "Active")];
