@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Audit Log — SFT Donations</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#b91c1c" />
+<link rel="icon" href="icons/icon-192.png" type="image/png" />
+<link rel="stylesheet" href="styles.css" />
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brandline"><img src="icons/icon-192.png" alt="SFT" /><div class="brand-text"><span>Shroffs Foundation Trust</span><img class="brand-tagline-img" src="icons/tagline-white.png" alt="Seva Sadbhav Vikas" /></div></div>
+  <nav>
+    <a href="./dashboard.html">Dashboard</a>
+    <a href="./register.html">Receipt Register</a>
+    <a href="./admin.html">Admin</a>
+  </nav>
+  <button id="logoutBtn">Log Out</button>
+</div>
+
+<div class="content">
+  <div class="wide-card">
+    <h2>Receipt Audit Log</h2>
+    <p class="field-note">Full history of every receipt: who created it, who edited it (and what changed), and who cancelled/un-cancelled it. Admin only.</p>
+    <div class="row">
+      <div>
+        <label for="receiptNoInput">Receipt No.</label>
+        <input id="receiptNoInput" type="number" min="1" />
+      </div>
+      <div></div>
+    </div>
+    <button id="searchBtn" style="margin-top:10px;">View History</button>
+    <div id="searchMsg"></div>
+  </div>
+
+  <div class="wide-card" id="resultCard" style="display:none;">
+    <div id="resultArea"></div>
+  </div>
+
+  <div class="app-footer">
+    Powered by <a href="https://anyapps.in" target="_blank" rel="noopener">AnyApps</a>
+    &middot; <a href="./privacy.html">Privacy Policy</a>
+    &middot; Support: <a href="mailto:info.anyapps@gmail.com">info.anyapps@gmail.com</a>
+  </div>
+</div>
+
+<script src="supabase-client.js"></script>
+<script src="heads.js"></script>
+<script>
+let headsIndex = null;
+
+const ACTION_LABELS = { create: "Created", update: "Edited", cancel: "Cancelled", uncancel: "Un-cancelled", import: "Imported (historical)" };
+const SKIP_KEYS = new Set(["id", "created_at", "created_by", "receipt_no"]);
+
+function fmtDateDDMMYYYY(isoStr) {
+  if (!isoStr) return "";
+  const [y, m, d] = String(isoStr).split("T")[0].split("-");
+  if (!y || !m || !d) return isoStr;
+  return `${d}-${m}-${y}`;
+}
+
+const FIELD_LABELS = {
+  donor_name: "Donor Name", donor_address: "Address", donor_city: "City", donor_phone: "Phone",
+  donor_pan: "PAN", donor_email: "Email", donor_organisation: "Organisation",
+  amount: "Amount", payment_mode: "Mode", cheque_dd_no: "Cheque/DD No.", cheque_date: "Cheque Date",
+  cheque_bank: "Bank", main_head_id: "Main Head", sub_head_id: "Sub Head", further_head_id: "Further Head",
+  item_description: "Item Description", receipt_date: "Receipt Date", cancelled: "Cancelled",
+  cancelled_at: "Cancelled At", cancelled_by: "Cancelled By", printed: "Printed", is_historical: "Historical",
+  donor_id: "Donor Id"
+};
+
+function formatValue(key, v) {
+  if (v === null || v === undefined || v === "") return "—";
+  if (key.endsWith("_head_id")) return headsIndex ? (headsIndex.nameOf(v) || v) : v;
+  if (key === "amount") return "₹" + Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2 });
+  if (key === "receipt_date") return fmtDateDDMMYYYY(v);
+  if (key === "cheque_date" || key === "cancelled_at") return fmtDateDDMMYYYY(v) || v;
+  if (typeof v === "boolean") return v ? "Yes" : "No";
+  return String(v);
+}
+
+function diffRows(oldV, newV) {
+  const keys = new Set([...(oldV ? Object.keys(oldV) : []), ...(newV ? Object.keys(newV) : [])]);
+  const rows = [];
+  keys.forEach((k) => {
+    if (SKIP_KEYS.has(k)) return;
+    const ov = oldV ? oldV[k] : undefined;
+    const nv = newV ? newV[k] : undefined;
+    if (JSON.stringify(ov) === JSON.stringify(nv)) return;
+    rows.push({ key: k, old: ov, new: nv });
+  });
+  return rows;
+}
+
+function renderEntry(entry) {
+  const rows = diffRows(entry.old_values, entry.new_values);
+  const who = entry.actor_name || entry.actor_email || "(unknown)";
+  const when = new Date(entry.acted_at).toLocaleString("en-IN");
+  const actionLabel = ACTION_LABELS[entry.action] || entry.action;
+
+  let html = `<div style="border-left:3px solid #b91c1c; padding:10px 0 10px 14px; margin-bottom:14px;">
+    <div><strong>${actionLabel}</strong> by <strong>${who}</strong> &middot; <span class="field-note">${when}</span></div>`;
+
+  if (!rows.length) {
+    html += `<p class="field-note" style="margin:4px 0 0;">No field changes recorded.</p>`;
+  } else {
+    html += `<table class="report-table" style="margin-top:8px;"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>`;
+    rows.forEach((r) => {
+      html += `<tr><td>${FIELD_LABELS[r.key] || r.key}</td><td>${formatValue(r.key, r.old)}</td><td>${formatValue(r.key, r.new)}</td></tr>`;
+    });
+    html += `</tbody></table>`;
+  }
+  html += `</div>`;
+  return html;
+}
+
+async function loadHistory(receiptNo) {
+  const msg = document.getElementById("searchMsg");
+  const resultCard = document.getElementById("resultCard");
+  const resultArea = document.getElementById("resultArea");
+  msg.textContent = ""; msg.className = "";
+
+  const { data, error } = await supabaseClient.rpc("get_receipt_audit_log", { p_receipt_no: receiptNo });
+  if (error) { msg.textContent = error.message; msg.className = "msg error"; return; }
+
+  if (!data.length) {
+    resultCard.style.display = "none";
+    msg.textContent = `No audit history found for Receipt No. ${receiptNo}.`;
+    msg.className = "msg error";
+    return;
+  }
+
+  resultArea.innerHTML = `<h2 style="margin-top:0;">Receipt No. ${receiptNo}</h2>` + data.map(renderEntry).join("");
+  resultCard.style.display = "block";
+}
+
+document.getElementById("searchBtn").addEventListener("click", () => {
+  const val = parseInt(document.getElementById("receiptNoInput").value, 10);
+  if (!val) { document.getElementById("searchMsg").textContent = "Enter a Receipt No."; document.getElementById("searchMsg").className = "msg error"; return; }
+  loadHistory(val);
+});
+
+document.getElementById("receiptNoInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") document.getElementById("searchBtn").click();
+});
+
+document.getElementById("logoutBtn").onclick = async () => {
+  await supabaseClient.auth.signOut();
+  window.location.href = "./index.html";
+};
+
+(async () => {
+  const profile = await requireRole(["admin"]);
+  if (!profile) return;
+
+  headsIndex = await loadHeads();
+
+  const preNo = new URLSearchParams(window.location.search).get("no");
+  if (preNo) {
+    document.getElementById("receiptNoInput").value = preNo;
+    loadHistory(parseInt(preNo, 10));
+  }
+})();
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./service-worker.js");
+</script>
+</body>
+</html>
