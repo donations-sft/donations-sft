@@ -157,6 +157,11 @@ document.getElementById("logoutBtn").onclick = async () => {
   const profile = await requireRole(["admin"]);
   if (!profile) return;
 
+  if (profile.is_super_admin !== true) {
+    document.querySelector(".content").innerHTML = '<div class="wide-card"><div class="msg error">Only the Super Admin can view the Audit Log.</div></div>';
+    return;
+  }
+
   headsIndex = await loadHeads();
 
   const preNo = new URLSearchParams(window.location.search).get("no");

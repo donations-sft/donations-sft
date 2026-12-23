@@ -95,9 +95,9 @@
     <div id="nameChangeMsg"></div>
   </div>
 
-  <div class="wide-card">
+  <div class="wide-card hidden" id="auditCard">
     <h2>Audit Log</h2>
-    <p class="field-note">Look up any receipt's full history — who created it, who edited it (and what changed), who cancelled/un-cancelled it.</p>
+    <p class="field-note">Look up any receipt's full history — who created it, who edited it (and what changed), who cancelled/un-cancelled it. Super Admin only.</p>
     <a href="./audit-log.html"><button type="button">Open Audit Log</button></a>
   </div>
 
@@ -419,7 +419,10 @@ let iAmSuperAdmin = false;
   const profile = await requireRole(["admin"]);
   if (!profile) return;
   iAmSuperAdmin = profile.is_super_admin === true;
-  if (iAmSuperAdmin) document.getElementById("importCard").classList.remove("hidden");
+  if (iAmSuperAdmin) {
+    document.getElementById("importCard").classList.remove("hidden");
+    document.getElementById("auditCard").classList.remove("hidden");
+  }
   const { data: { user } } = await supabaseClient.auth.getUser();
   document.getElementById("myEmail").textContent = user.email;
   document.getElementById("myNameInput").value = profile.full_name || "";

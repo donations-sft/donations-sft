@@ -139,7 +139,6 @@ let currentReceipt = null;
 let lastReceiptCanvas = null;
 let rows = [];
 let isSuperAdmin = false;
-let isAdmin = false;
 
 function fmtAmt(n) {
   return Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2 });
@@ -239,7 +238,7 @@ function renderTable(data) {
       <td>${r.donor_name}</td>
       <td>${purposeLabel(r.main_head_id, r.sub_head_id, r.further_head_id)}</td>
       <td>${amountCell}${lockNote}${cancelNote}${historicalNote}</td>
-      <td><button class="secondary viewBtn" data-id="${r.id}">View / Print / Send</button>${isAdmin ? ` <a href="./audit-log.html?no=${r.receipt_no}" target="_blank"><button type="button" class="secondary">Audit</button></a>` : ""}</td>
+      <td><button class="secondary viewBtn" data-id="${r.id}">View / Print / Send</button>${isSuperAdmin ? ` <a href="./audit-log.html?no=${r.receipt_no}" target="_blank"><button type="button" class="secondary">Audit</button></a>` : ""}</td>
     </tr>`;
   });
   html += `</tbody></table>`;
@@ -503,7 +502,6 @@ document.getElementById("logoutBtn").onclick = async () => {
   if (!profile) return;
   if (profile.role === "admin") document.getElementById("adminLink").classList.remove("hidden");
   isSuperAdmin = profile.is_super_admin === true;
-  isAdmin = profile.role === "admin";
   headsIndex = await loadHeads();
 })();
 
