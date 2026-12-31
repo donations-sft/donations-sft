@@ -119,24 +119,44 @@ async function loadMissing() {
 
   if (!data.length) { area.innerHTML = "No gaps found — every receipt number is accounted for."; return; }
 
-  let html = `<table class="report-table"><thead><tr><th>Receipt No</th><th></th></tr></thead><tbody>`;
+  let html = `<table class="report-table"><thead><tr><th>Range</th><th>Count</th><th></th></tr></thead><tbody>`;
   data.forEach((r) => {
-    html += `<tr><td>${r.receipt_no}</td><td><button type="button" class="secondary markVoidBtn" data-no="${r.receipt_no}">Mark as Voided</button></td></tr>`;
+    const label = r.range_start === r.range_end ? String(r.range_start) : `${r.range_start} - ${r.range_end}`;
+    html += `<tr>
+      <td>${label}</td>
+      <td>${r.range_count}</td>
+      <td><button type="button" class="secondary markVoidBtn" data-start="${r.range_start}" data-end="${r.range_end}">Mark Range as Voided</button></td>
+    </tr>`;
   });
   html += `</tbody></table>`;
   area.innerHTML = html;
 
   document.querySelectorAll(".markVoidBtn").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const no = btn.dataset.no;
-      const reason = prompt(`Reason for marking Receipt No. ${no} as voided (required):`, "");
+      const start = parseInt(btn.dataset.start, 10);
+      const end = parseInt(btn.dataset.end, 10);
+      const count = end - start + 1;
+      const label = start === end ? String(start) : `${start}-${end}`;
+
+      const reason = prompt(`Reason for marking Receipt No. ${label} (${count} number${count > 1 ? "s" : ""}) as voided (required):`, "");
       if (reason === null) return;
       const trimmed = reason.trim();
       if (!trimmed) { alert("A reason is required."); return; }
 
+      if (count > 20 && !confirm(`This will mark ${count} receipt numbers (${label}) as voided, one at a time. Continue?`)) return;
+
       btn.disabled = true;
-      const { error } = await supabaseClient.rpc("admin_add_voided_receipt", { p_receipt_no: parseInt(no, 10), p_reason: trimmed });
-      if (error) { alert(error.message); btn.disabled = false; return; }
+      let successCount = 0;
+      const failures = [];
+      for (let n = start; n <= end; n++) {
+        const { error: rpcError } = await supabaseClient.rpc("admin_add_voided_receipt", { p_receipt_no: n, p_reason: trimmed });
+        if (rpcError) failures.push(`${n}: ${rpcError.message}`);
+        else successCount++;
+      }
+
+      if (failures.length) {
+        alert(`Marked ${successCount} of ${count}. Failures:\n` + failures.slice(0, 10).join("\n") + (failures.length > 10 ? `\n… (+${failures.length - 10} more)` : ""));
+      }
 
       await loadMissing();
       await loadVoided();
