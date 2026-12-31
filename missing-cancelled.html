@@ -26,33 +26,36 @@
 
 <div class="content">
   <div class="wide-card">
-    <h2>Cancelled Receipts</h2>
-    <p class="field-note">Real receipts (with donor/amount data) that were later cancelled, with who cancelled them and why.</p>
-    <div id="cancelledMsg"></div>
-    <div id="cancelledArea">Loading…</div>
+    <h2>Missing &amp; Cancelled Receipts</h2>
+
+    <div class="tab-chips" id="pageTabs">
+      <button type="button" class="tab-chip active" data-tab="cancelled">Cancelled</button>
+      <button type="button" class="tab-chip" data-tab="missing">Missing</button>
+    </div>
+
+    <div id="cancelledPane">
+      <p class="field-note">Every receipt number that's been cancelled or voided: real receipts cancelled after a donation was recorded (reason, who, when), and old receipt-book numbers that never had any donation written on them at all ("Old Cancelled").</p>
+      <div id="cancelledMsg"></div>
+      <div id="cancelledArea">Loading…</div>
+    </div>
+
+    <div id="missingPane" class="hidden">
+      <p class="field-note">Gaps in the receipt number sequence not explained by any receipt (active or cancelled) above — not yet accounted for. Cross-check these against the physical paper book.</p>
+      <div id="missingMsg"></div>
+      <div id="missingArea">Loading…</div>
+    </div>
   </div>
 
   <div class="wide-card">
-    <h2>Missing Receipt Numbers</h2>
-    <p class="field-note">Gaps in the receipt number sequence that aren't explained by any receipt (active or cancelled) or a voided number below. Cross-check these against the physical paper book.</p>
-    <div id="missingMsg"></div>
-    <div id="missingArea">Loading…</div>
-  </div>
-
-  <div class="wide-card">
-    <h2>Voided Receipt Numbers</h2>
-    <p class="field-note">Receipt-book numbers that were spoiled/cancelled on paper before any donation was ever recorded against them — no donor/amount data exists for these.</p>
+    <h2>Mark Receipt Number(s) as Cancelled (no donation ever recorded)</h2>
+    <p class="field-note">For receipt-book numbers that were spoiled or never used — if a receipt already has donor/amount data, cancel it from Receipt Register instead.</p>
 
     <label for="voidNumbers">Receipt No.(s) — one per line, or comma-separated</label>
     <textarea id="voidNumbers" rows="4" placeholder="e.g. 2119, 2869"></textarea>
     <label for="voidReason">Reason (required, applies to all numbers entered above)</label>
-    <input id="voidReason" type="text" placeholder="e.g. Physically cancelled in paper receipt book" />
-    <button id="addVoidBtn">Mark as Voided</button>
+    <input id="voidReason" type="text" placeholder="e.g. Spoiled in the receipt book, never used" />
+    <button id="addVoidBtn">Mark as Cancelled</button>
     <div id="voidAddMsg"></div>
-
-    <h3 style="margin-top:22px;">Already Voided</h3>
-    <div id="voidedMsg"></div>
-    <div id="voidedArea">Loading…</div>
   </div>
 
   <div class="app-footer">
@@ -81,28 +84,64 @@ function fmtDateTime(isoStr) {
   return new Date(isoStr).toLocaleString("en-IN");
 }
 
+document.querySelectorAll("#pageTabs .tab-chip").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#pageTabs .tab-chip").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    const tab = btn.dataset.tab;
+    document.getElementById("cancelledPane").classList.toggle("hidden", tab !== "cancelled");
+    document.getElementById("missingPane").classList.toggle("hidden", tab !== "missing");
+  });
+});
+
 async function loadCancelled() {
   const msg = document.getElementById("cancelledMsg");
   const area = document.getElementById("cancelledArea");
   msg.textContent = ""; msg.className = "";
 
-  const { data, error } = await supabaseClient.rpc("admin_list_cancelled_receipts");
-  if (error) { msg.textContent = error.message; msg.className = "msg error"; area.innerHTML = ""; return; }
+  const [realRes, voidRes] = await Promise.all([
+    supabaseClient.rpc("admin_list_cancelled_receipts"),
+    supabaseClient.rpc("admin_list_voided_receipts")
+  ]);
 
-  if (!data.length) { area.innerHTML = "No cancelled receipts."; return; }
+  if (realRes.error) { msg.textContent = realRes.error.message; msg.className = "msg error"; area.innerHTML = ""; return; }
+  if (voidRes.error) { msg.textContent = voidRes.error.message; msg.className = "msg error"; area.innerHTML = ""; return; }
+
+  const rows = [];
+  (realRes.data || []).forEach((r) => rows.push({
+    receipt_no: r.receipt_no,
+    date: r.receipt_date,
+    donor: r.donor_name,
+    amount: currencyInfo(r.currency).symbol + " " + fmtAmt(r.amount, r.currency),
+    reason: r.cancelled_reason || "—",
+    by: r.cancelled_by_name || r.cancelled_by_email || "—",
+    at: r.cancelled_at
+  }));
+  (voidRes.data || []).forEach((r) => rows.push({
+    receipt_no: r.receipt_no,
+    date: null,
+    donor: "—",
+    amount: "—",
+    reason: r.reason || "—",
+    by: r.voided_by_name || r.voided_by_email || "—",
+    at: r.voided_at
+  }));
+  rows.sort((a, b) => a.receipt_no - b.receipt_no);
+
+  if (!rows.length) { area.innerHTML = "No cancelled receipts."; return; }
 
   let html = `<table class="report-table"><thead><tr>
-    <th>Receipt No</th><th>Date</th><th>Donor</th><th>Amount</th><th>Cancelled At</th><th>Cancelled By</th><th>Reason</th>
+    <th>Receipt No</th><th>Date</th><th>Donor</th><th>Amount</th><th>Reason</th><th>By</th><th>At</th>
   </tr></thead><tbody>`;
-  data.forEach((r) => {
+  rows.forEach((r) => {
     html += `<tr>
       <td>${r.receipt_no}</td>
-      <td>${fmtDateDDMMYYYY(r.receipt_date)}</td>
-      <td>${r.donor_name}</td>
-      <td>${currencyInfo(r.currency).symbol} ${fmtAmt(r.amount, r.currency)}</td>
-      <td>${fmtDateTime(r.cancelled_at)}</td>
-      <td>${r.cancelled_by_name || r.cancelled_by_email || "—"}</td>
-      <td>${r.cancelled_reason || "—"}</td>
+      <td>${r.date ? fmtDateDDMMYYYY(r.date) : "—"}</td>
+      <td>${r.donor}</td>
+      <td>${r.amount}</td>
+      <td>${r.reason}</td>
+      <td>${r.by}</td>
+      <td>${fmtDateTime(r.at)}</td>
     </tr>`;
   });
   html += `</tbody></table>`;
@@ -125,7 +164,7 @@ async function loadMissing() {
     html += `<tr>
       <td>${label}</td>
       <td>${r.range_count}</td>
-      <td><button type="button" class="secondary markVoidBtn" data-start="${r.range_start}" data-end="${r.range_end}">Mark Range as Voided</button></td>
+      <td><button type="button" class="secondary markVoidBtn" data-start="${r.range_start}" data-end="${r.range_end}">Mark Range as Cancelled</button></td>
     </tr>`;
   });
   html += `</tbody></table>`;
@@ -138,12 +177,12 @@ async function loadMissing() {
       const count = end - start + 1;
       const label = start === end ? String(start) : `${start}-${end}`;
 
-      const reason = prompt(`Reason for marking Receipt No. ${label} (${count} number${count > 1 ? "s" : ""}) as voided (required):`, "");
+      const reason = prompt(`Reason for marking Receipt No. ${label} (${count} number${count > 1 ? "s" : ""}) as cancelled (required):`, "");
       if (reason === null) return;
       const trimmed = reason.trim();
       if (!trimmed) { alert("A reason is required."); return; }
 
-      if (count > 20 && !confirm(`This will mark ${count} receipt numbers (${label}) as voided, one at a time. Continue?`)) return;
+      if (count > 20 && !confirm(`This will mark ${count} receipt numbers (${label}) as cancelled, one at a time. Continue?`)) return;
 
       btn.disabled = true;
       let successCount = 0;
@@ -159,32 +198,9 @@ async function loadMissing() {
       }
 
       await loadMissing();
-      await loadVoided();
+      await loadCancelled();
     });
   });
-}
-
-async function loadVoided() {
-  const msg = document.getElementById("voidedMsg");
-  const area = document.getElementById("voidedArea");
-  msg.textContent = ""; msg.className = "";
-
-  const { data, error } = await supabaseClient.rpc("admin_list_voided_receipts");
-  if (error) { msg.textContent = error.message; msg.className = "msg error"; area.innerHTML = ""; return; }
-
-  if (!data.length) { area.innerHTML = "None yet."; return; }
-
-  let html = `<table class="report-table"><thead><tr><th>Receipt No</th><th>Reason</th><th>Voided At</th><th>Voided By</th></tr></thead><tbody>`;
-  data.forEach((r) => {
-    html += `<tr>
-      <td>${r.receipt_no}</td>
-      <td>${r.reason || "—"}</td>
-      <td>${fmtDateTime(r.voided_at)}</td>
-      <td>${r.voided_by_name || r.voided_by_email || "—"}</td>
-    </tr>`;
-  });
-  html += `</tbody></table>`;
-  area.innerHTML = html;
 }
 
 document.getElementById("addVoidBtn").addEventListener("click", async () => {
@@ -208,14 +224,14 @@ document.getElementById("addVoidBtn").addEventListener("click", async () => {
   }
   document.getElementById("addVoidBtn").disabled = false;
 
-  msg.textContent = `Marked ${successCount} of ${nums.length} as voided.` + (failures.length ? " Failures: " + failures.join("; ") : "");
+  msg.textContent = `Marked ${successCount} of ${nums.length} as cancelled.` + (failures.length ? " Failures: " + failures.join("; ") : "");
   msg.className = failures.length ? "msg error" : "msg info";
 
   if (successCount) {
     document.getElementById("voidNumbers").value = "";
     document.getElementById("voidReason").value = "";
     await loadMissing();
-    await loadVoided();
+    await loadCancelled();
   }
 });
 
@@ -236,7 +252,6 @@ document.getElementById("logoutBtn").onclick = async () => {
 
   await loadCancelled();
   await loadMissing();
-  await loadVoided();
 })();
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./service-worker.js");
