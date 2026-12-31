@@ -157,7 +157,7 @@ grant execute on function update_receipt to authenticated;
 
 -- ── admin_import_receipt: same as 0024 + trailing p_currency (defaults to
 -- INR, so the existing bulk-import tool keeps working unchanged) ───────────
-drop function if exists admin_import_receipt(int,date,text,text,text,text,text,text,text,numeric,text,date,text,uuid,uuid,uuid,text);
+drop function if exists admin_import_receipt(int,date,text,text,text,text,text,text,text,numeric,text,text,date,text,uuid,uuid,uuid,text);
 
 create or replace function admin_import_receipt(
   p_receipt_no int,
