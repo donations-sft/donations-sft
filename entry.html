@@ -70,8 +70,11 @@
 
     <div class="row">
       <div id="amountWrap">
-        <label for="amount">Amount (₹) *</label>
-        <input id="amount" type="number" min="1" step="0.01" />
+        <label id="amountLabel" for="amount">Amount (₹) *</label>
+        <div style="display:flex; gap:8px;">
+          <select id="currency" style="flex:0 0 100px;"></select>
+          <input id="amount" type="number" min="1" step="0.01" style="flex:1;" />
+        </div>
       </div>
       <div>
         <label for="receiptDate">Date *</label>
@@ -167,7 +170,7 @@
     </div>
 
     <div class="r-line">Received with thanks from <span class="fill" id="pDonor"></span></div>
-    <div class="r-line" id="pAmountLine">the sum of ₹ <span class="fill" id="pAmountWords"></span></div>
+    <div class="r-line" id="pAmountLine">the sum of <span id="pCurSym1"></span> <span class="fill" id="pAmountWords"></span></div>
     <div class="r-line" id="pItemLine">the following item(s): <span class="fill" id="pItemDesc"></span></div>
     <div class="r-line" id="pChequeLine">By Cheque No. <span class="fill" id="pChqNo"></span> Dt. <span class="fill" id="pChqDate"></span></div>
     <div class="r-line" id="pOnlineLine">By Online, Txn ID <span class="fill" id="pTxnId"></span> Dt. <span class="fill" id="pTxnDate"></span></div>
@@ -175,7 +178,7 @@
     <div class="r-line" id="pCashLine">By <span class="fill">Cash</span></div>
     <div class="r-line">for <span class="fill" id="pPurpose"></span></div>
 
-    <div class="r-amountbox" id="pAmountBox"><div class="box">₹ <span id="pAmount"></span></div></div>
+    <div class="r-amountbox" id="pAmountBox"><div class="box"><span id="pCurSym2"></span> <span id="pAmount"></span></div></div>
 
     <div class="r-note" id="pChequeNote">Subject to realisation of Cheque / Draft</div>
 
@@ -197,6 +200,7 @@
 
 <script src="supabase-client.js"></script>
 <script src="trust-info.js"></script>
+<script src="currency.js"></script>
 <script src="heads.js"></script>
 <script>
 let headsIndex = null;
@@ -221,6 +225,10 @@ function setRefLabels(mode) {
 }
 
 document.getElementById("paymentMode").addEventListener("change", (e) => setRefLabels(e.target.value));
+
+document.getElementById("currency").addEventListener("change", (e) => {
+  document.getElementById("amountLabel").textContent = "Amount (" + currencyInfo(e.target.value).symbol + ") *";
+});
 
 function isInkindSelected() {
   const id = document.getElementById("mainHead").value;
@@ -269,8 +277,10 @@ document.getElementById("subHead").addEventListener("change", (e) => {
   }
 });
 
-function amountInWords(num) {
-  // Indian numbering, rupees only (paise ignored for the words line)
+function amountInWords(num, currencyCode) {
+  // Indian numbering (crore/lakh); the currency name is swapped in below so
+  // this same word-grouping works for Rupees, Dollars, Pounds or Euros.
+  const word = currencyInfo(currencyCode).word;
   const a = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
     "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
   const b = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
@@ -285,7 +295,7 @@ function amountInWords(num) {
   }
 
   let n = Math.floor(num);
-  if (n === 0) return "Zero Rupees Only";
+  if (n === 0) return "Zero " + word + " Only";
 
   const crore = Math.floor(n / 10000000); n %= 10000000;
   const lakh = Math.floor(n / 100000); n %= 100000;
@@ -298,7 +308,7 @@ function amountInWords(num) {
   if (thousand) parts.push(three(thousand) + " Thousand");
   if (hundred) parts.push(three(hundred));
 
-  return parts.join(" ") + " Rupees Only";
+  return parts.join(" ") + " " + word + " Only";
 }
 
 function isMobileDevice() {
@@ -430,6 +440,7 @@ document.getElementById("saveBtn").addEventListener("click", async () => {
   const donorOrganisation = document.getElementById("donorOrganisation").value.trim();
   const inkind = isInkindSelected();
   const amount = parseFloat(document.getElementById("amount").value);
+  const currency = inkind ? "INR" : document.getElementById("currency").value;
   const itemDesc = document.getElementById("itemDesc").value.trim();
   const receiptDate = document.getElementById("receiptDate").value;
   const paymentMode = inkind ? "inkind" : document.getElementById("paymentMode").value;
@@ -473,7 +484,8 @@ document.getElementById("saveBtn").addEventListener("click", async () => {
     p_further_head_id: furtherHeadId,
     p_item_description: inkind ? itemDesc : null,
     p_donor_email: donorEmail || null,
-    p_donor_organisation: donorOrganisation || null
+    p_donor_organisation: donorOrganisation || null,
+    p_currency: currency
   });
 
   document.getElementById("saveBtn").disabled = false;
@@ -518,6 +530,8 @@ document.getElementById("newReceiptBtn").addEventListener("click", () => {
   document.getElementById("mainHead").value = "";
   document.getElementById("subHeadWrap").classList.add("hidden");
   document.getElementById("furtherHeadWrap").classList.add("hidden");
+  document.getElementById("currency").value = "INR";
+  document.getElementById("amountLabel").textContent = "Amount (₹) *";
   toggleInkindFields();
   document.getElementById("receiptDate").value = new Date().toISOString().slice(0,10);
   showMsg("", "");
@@ -552,8 +566,11 @@ function populatePrintArea(r) {
     document.getElementById("pItemDesc").textContent = r.item_description;
     document.getElementById("pChequeNote").style.display = "none";
   } else {
-    document.getElementById("pAmountWords").textContent = amountInWords(r.amount);
-    document.getElementById("pAmount").textContent = Number(r.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 });
+    const cur = currencyInfo(r.currency);
+    document.getElementById("pCurSym1").textContent = cur.symbol;
+    document.getElementById("pCurSym2").textContent = cur.symbol;
+    document.getElementById("pAmountWords").textContent = amountInWords(r.amount, r.currency);
+    document.getElementById("pAmount").textContent = Number(r.amount).toLocaleString(cur.locale, { minimumFractionDigits: 2 });
     document.getElementById("pChequeNote").style.display = cheque ? "block" : "none";
 
     const refDateStr = r.cheque_date ? new Date(r.cheque_date).toLocaleDateString("en-IN") : "-";
@@ -655,6 +672,7 @@ document.getElementById("logoutBtn").onclick = async () => {
   if (profile.role === "admin") document.getElementById("adminLink").classList.remove("hidden");
 
   document.getElementById("receiptDate").value = new Date().toISOString().slice(0,10);
+  document.getElementById("currency").innerHTML = currencyOptionsHtml("INR");
   setRefLabels("cash");
 
   headsIndex = await loadHeads();

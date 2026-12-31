@@ -49,6 +49,7 @@
 </div>
 
 <script src="supabase-client.js"></script>
+<script src="currency.js"></script>
 <script src="heads.js"></script>
 <script>
 let headsIndex = null;
@@ -70,13 +71,16 @@ const FIELD_LABELS = {
   cheque_bank: "Bank", main_head_id: "Main Head", sub_head_id: "Sub Head", further_head_id: "Further Head",
   item_description: "Item Description", receipt_date: "Receipt Date", cancelled: "Cancelled",
   cancelled_at: "Cancelled At", cancelled_by: "Cancelled By", printed: "Printed", is_historical: "Historical",
-  donor_id: "Donor Id"
+  donor_id: "Donor Id", currency: "Currency"
 };
 
-function formatValue(key, v) {
+function formatValue(key, v, row) {
   if (v === null || v === undefined || v === "") return "—";
   if (key.endsWith("_head_id")) return headsIndex ? (headsIndex.nameOf(v) || v) : v;
-  if (key === "amount") return "₹" + Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2 });
+  if (key === "amount") {
+    const cur = currencyInfo(row && row.currency);
+    return cur.symbol + Number(v).toLocaleString(cur.locale, { minimumFractionDigits: 2 });
+  }
   if (key === "receipt_date") return fmtDateDDMMYYYY(v);
   if (key === "cheque_date" || key === "cancelled_at") return fmtDateDDMMYYYY(v) || v;
   if (typeof v === "boolean") return v ? "Yes" : "No";
@@ -110,7 +114,7 @@ function renderEntry(entry) {
   } else {
     html += `<table class="report-table" style="margin-top:8px;"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>`;
     rows.forEach((r) => {
-      html += `<tr><td>${FIELD_LABELS[r.key] || r.key}</td><td>${formatValue(r.key, r.old)}</td><td>${formatValue(r.key, r.new)}</td></tr>`;
+      html += `<tr><td>${FIELD_LABELS[r.key] || r.key}</td><td>${formatValue(r.key, r.old, entry.old_values)}</td><td>${formatValue(r.key, r.new, entry.new_values)}</td></tr>`;
     });
     html += `</tbody></table>`;
   }

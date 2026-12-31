@@ -108,6 +108,7 @@
 </div>
 
 <script src="supabase-client.js"></script>
+<script src="currency.js"></script>
 <script src="heads.js"></script>
 <script>
 let headsIndex = null;
@@ -172,8 +173,8 @@ function purposeOf(row) {
   return headsIndex.nameOf(row.main_head_id);
 }
 
-function fmtAmt(n) {
-  return Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2 });
+function fmtAmt(n, currencyCode) {
+  return Number(n).toLocaleString(currencyInfo(currencyCode).locale, { minimumFractionDigits: 2 });
 }
 
 // receipt_date comes from Postgres as "yyyy-mm-dd" text -- split it directly
@@ -190,12 +191,18 @@ function renderFlat(rows) {
   const editCol = isViewer ? "" : "<th></th>";
   let html = `<table class="report-table"><thead><tr>
     <th>Receipt No</th><th>Date</th><th>Donor</th><th>Organisation</th><th>City</th>
-    <th>Main Head</th><th>Sub Head</th><th>Further Head</th><th>Mode</th><th>Amount</th>${editCol}
+    <th>Main Head</th><th>Sub Head</th><th>Further Head</th><th>Mode</th><th>Currency</th><th>Amount</th>${editCol}
   </tr></thead><tbody>`;
-  let total = 0;
+  // Totals are kept separate per currency -- summing a $ amount into a ₹
+  // total would be silently wrong, not just cosmetic, so each currency that
+  // actually appears gets its own footer line instead of one combined figure.
+  let totals = {};
   rows.forEach((r) => {
-    const amountCell = r.payment_mode === "inkind" ? (r.item_description || "-") : fmtAmt(r.amount);
-    if (!r.cancelled) total += Number(r.amount) || 0;
+    const amountCell = r.payment_mode === "inkind" ? (r.item_description || "-") : fmtAmt(r.amount, r.currency);
+    if (!r.cancelled && r.payment_mode !== "inkind") {
+      const cur = r.currency || "INR";
+      totals[cur] = (totals[cur] || 0) + (Number(r.amount) || 0);
+    }
     const lockNote = r.printed && !r.is_historical ? ' <span class="pill">printed</span>' : "";
     const cancelNote = r.cancelled ? ' <span class="pill" style="background:#7a1f1f;color:#fff;">CANCELLED</span>' : "";
     const historicalNote = r.is_historical ? ' <span class="pill historical">HISTORICAL</span>' : "";
@@ -210,30 +217,46 @@ function renderFlat(rows) {
       <td>${r.sub_head_id ? headsIndex.nameOf(r.sub_head_id) : "-"}</td>
       <td>${r.further_head_id ? headsIndex.nameOf(r.further_head_id) : "-"}</td>
       <td>${r.payment_mode}</td>
+      <td>${r.payment_mode === "inkind" ? "-" : (r.currency || "INR")}</td>
       <td>${amountCell}${cancelNote}${historicalNote}</td>
       ${editCell}
     </tr>`;
   });
-  html += `</tbody><tfoot><tr><td colspan="9">Total (excl. Inkind &amp; Cancelled)</td><td>${fmtAmt(total)}</td><td></td></tr></tfoot></table>`;
+  let footerRows = Object.entries(totals).map(([cur, amt]) =>
+    `<tr><td colspan="10">Total (excl. Inkind &amp; Cancelled)${cur !== "INR" ? " — " + cur : ""}</td><td>${fmtAmt(amt, cur)}</td><td></td></tr>`
+  ).join("");
+  if (!footerRows) footerRows = `<tr><td colspan="10">Total (excl. Inkind &amp; Cancelled)</td><td>${fmtAmt(0)}</td><td></td></tr>`;
+  html += `</tbody><tfoot>${footerRows}</tfoot></table>`;
   return html;
 }
 
 function renderGrouped(rows, keyFn, label) {
+  // Each group keeps a separate subtotal per currency (never summed
+  // together) in case the same donor/city/head has donations in more than
+  // one currency -- shown as stacked lines in the Total Amount cell.
   const groups = {};
   rows.forEach((r) => {
     const key = keyFn(r) || "(not specified)";
-    if (!groups[key]) groups[key] = { count: 0, total: 0 };
+    const cur = r.currency || "INR";
+    if (!groups[key]) groups[key] = { count: 0, totals: {} };
     groups[key].count += 1;
-    groups[key].total += Number(r.amount) || 0;
+    groups[key].totals[cur] = (groups[key].totals[cur] || 0) + (Number(r.amount) || 0);
   });
-  const entries = Object.entries(groups).sort((a, b) => b[1].total - a[1].total);
+  const sumAll = (totals) => Object.values(totals).reduce((a, b) => a + b, 0);
+  const entries = Object.entries(groups).sort((a, b) => sumAll(b[1].totals) - sumAll(a[1].totals));
   let html = `<table class="report-table"><thead><tr><th>${label}</th><th>Receipts</th><th>Total Amount</th></tr></thead><tbody>`;
-  let grandTotal = 0;
+  let grandTotals = {};
   entries.forEach(([key, g]) => {
-    grandTotal += g.total;
-    html += `<tr><td>${key}</td><td>${g.count}</td><td>${fmtAmt(g.total)}</td></tr>`;
+    const amtStr = Object.entries(g.totals).map(([cur, amt]) => {
+      grandTotals[cur] = (grandTotals[cur] || 0) + amt;
+      return (cur !== "INR" ? cur + " " : "") + fmtAmt(amt, cur);
+    }).join("<br>");
+    html += `<tr><td>${key}</td><td>${g.count}</td><td>${amtStr}</td></tr>`;
   });
-  html += `</tbody><tfoot><tr><td colspan="2">Total</td><td>${fmtAmt(grandTotal)}</td></tr></tfoot></table>`;
+  const grandStr = Object.entries(grandTotals).map(([cur, amt]) =>
+    (cur !== "INR" ? cur + " " : "") + fmtAmt(amt, cur)
+  ).join("<br>");
+  html += `</tbody><tfoot><tr><td colspan="2">Total</td><td>${grandStr}</td></tr></tfoot></table>`;
   return html;
 }
 
@@ -290,12 +313,12 @@ document.getElementById("runBtn").addEventListener("click", async () => {
 
 document.getElementById("csvBtn").addEventListener("click", () => {
   if (!lastRows.length) { alert("Run a report first."); return; }
-  let csv = "Receipt No,Date,Donor,Organisation,Phone,City,Address,PAN,Main Head,Sub Head,Further Head,Mode,Amount,Item Description,Status\n";
+  let csv = "Receipt No,Date,Donor,Organisation,Phone,City,Address,PAN,Main Head,Sub Head,Further Head,Mode,Currency,Amount,Item Description,Status\n";
   lastRows.forEach((r) => {
     const fields = [r.receipt_no, fmtDateDDMMYYYY(r.receipt_date), r.donor_name, r.donor_organisation || "", r.donor_phone || "", r.donor_city || "",
       r.donor_address || "", r.donor_pan || "",
       headsIndex.nameOf(r.main_head_id) || "", r.sub_head_id ? headsIndex.nameOf(r.sub_head_id) : "", r.further_head_id ? headsIndex.nameOf(r.further_head_id) : "",
-      r.payment_mode, r.amount || "", r.item_description || "", r.cancelled ? "Cancelled" : (r.is_historical ? "Historical" : "Active")];
+      r.payment_mode, r.payment_mode === "inkind" ? "" : (r.currency || "INR"), r.amount || "", r.item_description || "", r.cancelled ? "Cancelled" : (r.is_historical ? "Historical" : "Active")];
     csv += fields.map((f) => `"${String(f).replace(/"/g, '""')}"`).join(",") + "\n";
   });
   const blob = new Blob([csv], { type: "text/csv" });
