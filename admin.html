@@ -107,6 +107,12 @@
     <a href="./import.html"><button type="button">Open Import Tool</button></a>
   </div>
 
+  <div class="wide-card hidden" id="missingCancelledCard">
+    <h2>Missing &amp; Cancelled Receipts</h2>
+    <p class="field-note">Cancelled receipts with their reason, gaps in the receipt number sequence, and voided (spoiled-before-use) receipt-book numbers (Super Admin only).</p>
+    <a href="./missing-cancelled.html"><button type="button">Open</button></a>
+  </div>
+
   <div class="wide-card">
     <h2>Receipt Numbering</h2>
     <p class="field-note">Set this once before go-live, to whatever number comes after the last paper-book receipt in use at that time.</p>
@@ -422,6 +428,7 @@ let iAmSuperAdmin = false;
   if (iAmSuperAdmin) {
     document.getElementById("importCard").classList.remove("hidden");
     document.getElementById("auditCard").classList.remove("hidden");
+    document.getElementById("missingCancelledCard").classList.remove("hidden");
   }
   const { data: { user } } = await supabaseClient.auth.getUser();
   document.getElementById("myEmail").textContent = user.email;

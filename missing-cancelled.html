@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Missing &amp; Cancelled Receipts — SFT Donations</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#b91c1c" />
+<link rel="icon" href="icons/icon-192.png" type="image/png" />
+<link rel="stylesheet" href="styles.css" />
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brandline"><img src="icons/icon-192.png" alt="SFT" /><div class="brand-text"><span>Shroffs Foundation Trust</span><img class="brand-tagline-img" src="icons/tagline-white.png" alt="Seva Sadbhav Vikas" /></div></div>
+  <nav>
+    <a href="./dashboard.html">Dashboard</a>
+    <a href="./entry.html">New Receipt</a>
+    <a href="./register.html">Receipt Register</a>
+    <a href="./reports.html">Reports</a>
+    <a id="adminLink" href="./admin.html" class="hidden">Admin</a>
+  </nav>
+  <button id="logoutBtn">Log Out</button>
+</div>
+
+<div class="content">
+  <div class="wide-card">
+    <h2>Cancelled Receipts</h2>
+    <p class="field-note">Real receipts (with donor/amount data) that were later cancelled, with who cancelled them and why.</p>
+    <div id="cancelledMsg"></div>
+    <div id="cancelledArea">Loading…</div>
+  </div>
+
+  <div class="wide-card">
+    <h2>Missing Receipt Numbers</h2>
+    <p class="field-note">Gaps in the receipt number sequence that aren't explained by any receipt (active or cancelled) or a voided number below. Cross-check these against the physical paper book.</p>
+    <div id="missingMsg"></div>
+    <div id="missingArea">Loading…</div>
+  </div>
+
+  <div class="wide-card">
+    <h2>Voided Receipt Numbers</h2>
+    <p class="field-note">Receipt-book numbers that were spoiled/cancelled on paper before any donation was ever recorded against them — no donor/amount data exists for these.</p>
+
+    <label for="voidNumbers">Receipt No.(s) — one per line, or comma-separated</label>
+    <textarea id="voidNumbers" rows="4" placeholder="e.g. 2119, 2869"></textarea>
+    <label for="voidReason">Reason (required, applies to all numbers entered above)</label>
+    <input id="voidReason" type="text" placeholder="e.g. Physically cancelled in paper receipt book" />
+    <button id="addVoidBtn">Mark as Voided</button>
+    <div id="voidAddMsg"></div>
+
+    <h3 style="margin-top:22px;">Already Voided</h3>
+    <div id="voidedMsg"></div>
+    <div id="voidedArea">Loading…</div>
+  </div>
+
+  <div class="app-footer">
+    Powered by <a href="https://anyapps.in" target="_blank" rel="noopener">AnyApps</a>
+    &middot; <a href="./privacy.html">Privacy Policy</a>
+    &middot; Support: <a href="mailto:info.anyapps@gmail.com">info.anyapps@gmail.com</a>
+  </div>
+</div>
+
+<script src="supabase-client.js"></script>
+<script src="currency.js"></script>
+<script>
+function fmtAmt(n, currencyCode) {
+  return Number(n).toLocaleString(currencyInfo(currencyCode).locale, { minimumFractionDigits: 2 });
+}
+
+function fmtDateDDMMYYYY(isoStr) {
+  if (!isoStr) return "";
+  const [y, m, d] = String(isoStr).split("T")[0].split("-");
+  if (!y || !m || !d) return isoStr;
+  return `${d}-${m}-${y}`;
+}
+
+function fmtDateTime(isoStr) {
+  if (!isoStr) return "";
+  return new Date(isoStr).toLocaleString("en-IN");
+}
+
+async function loadCancelled() {
+  const msg = document.getElementById("cancelledMsg");
+  const area = document.getElementById("cancelledArea");
+  msg.textContent = ""; msg.className = "";
+
+  const { data, error } = await supabaseClient.rpc("admin_list_cancelled_receipts");
+  if (error) { msg.textContent = error.message; msg.className = "msg error"; area.innerHTML = ""; return; }
+
+  if (!data.length) { area.innerHTML = "No cancelled receipts."; return; }
+
+  let html = `<table class="report-table"><thead><tr>
+    <th>Receipt No</th><th>Date</th><th>Donor</th><th>Amount</th><th>Cancelled At</th><th>Cancelled By</th><th>Reason</th>
+  </tr></thead><tbody>`;
+  data.forEach((r) => {
+    html += `<tr>
+      <td>${r.receipt_no}</td>
+      <td>${fmtDateDDMMYYYY(r.receipt_date)}</td>
+      <td>${r.donor_name}</td>
+      <td>${currencyInfo(r.currency).symbol} ${fmtAmt(r.amount, r.currency)}</td>
+      <td>${fmtDateTime(r.cancelled_at)}</td>
+      <td>${r.cancelled_by_name || r.cancelled_by_email || "—"}</td>
+      <td>${r.cancelled_reason || "—"}</td>
+    </tr>`;
+  });
+  html += `</tbody></table>`;
+  area.innerHTML = html;
+}
+
+async function loadMissing() {
+  const msg = document.getElementById("missingMsg");
+  const area = document.getElementById("missingArea");
+  msg.textContent = ""; msg.className = "";
+
+  const { data, error } = await supabaseClient.rpc("admin_find_missing_receipts");
+  if (error) { msg.textContent = error.message; msg.className = "msg error"; area.innerHTML = ""; return; }
+
+  if (!data.length) { area.innerHTML = "No gaps found — every receipt number is accounted for."; return; }
+
+  let html = `<table class="report-table"><thead><tr><th>Receipt No</th><th></th></tr></thead><tbody>`;
+  data.forEach((r) => {
+    html += `<tr><td>${r.receipt_no}</td><td><button type="button" class="secondary markVoidBtn" data-no="${r.receipt_no}">Mark as Voided</button></td></tr>`;
+  });
+  html += `</tbody></table>`;
+  area.innerHTML = html;
+
+  document.querySelectorAll(".markVoidBtn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const no = btn.dataset.no;
+      const reason = prompt(`Reason for marking Receipt No. ${no} as voided (required):`, "");
+      if (reason === null) return;
+      const trimmed = reason.trim();
+      if (!trimmed) { alert("A reason is required."); return; }
+
+      btn.disabled = true;
+      const { error } = await supabaseClient.rpc("admin_add_voided_receipt", { p_receipt_no: parseInt(no, 10), p_reason: trimmed });
+      if (error) { alert(error.message); btn.disabled = false; return; }
+
+      await loadMissing();
+      await loadVoided();
+    });
+  });
+}
+
+async function loadVoided() {
+  const msg = document.getElementById("voidedMsg");
+  const area = document.getElementById("voidedArea");
+  msg.textContent = ""; msg.className = "";
+
+  const { data, error } = await supabaseClient.rpc("admin_list_voided_receipts");
+  if (error) { msg.textContent = error.message; msg.className = "msg error"; area.innerHTML = ""; return; }
+
+  if (!data.length) { area.innerHTML = "None yet."; return; }
+
+  let html = `<table class="report-table"><thead><tr><th>Receipt No</th><th>Reason</th><th>Voided At</th><th>Voided By</th></tr></thead><tbody>`;
+  data.forEach((r) => {
+    html += `<tr>
+      <td>${r.receipt_no}</td>
+      <td>${r.reason || "—"}</td>
+      <td>${fmtDateTime(r.voided_at)}</td>
+      <td>${r.voided_by_name || r.voided_by_email || "—"}</td>
+    </tr>`;
+  });
+  html += `</tbody></table>`;
+  area.innerHTML = html;
+}
+
+document.getElementById("addVoidBtn").addEventListener("click", async () => {
+  const msg = document.getElementById("voidAddMsg");
+  msg.textContent = ""; msg.className = "";
+
+  const raw = document.getElementById("voidNumbers").value;
+  const reason = document.getElementById("voidReason").value.trim();
+  const nums = raw.split(/[,\n]/).map((s) => s.trim()).filter(Boolean).map((s) => parseInt(s, 10)).filter((n) => !isNaN(n));
+
+  if (!nums.length) { msg.textContent = "Enter at least one receipt number."; msg.className = "msg error"; return; }
+  if (!reason) { msg.textContent = "A reason is required."; msg.className = "msg error"; return; }
+
+  document.getElementById("addVoidBtn").disabled = true;
+  let successCount = 0;
+  const failures = [];
+  for (const n of nums) {
+    const { error } = await supabaseClient.rpc("admin_add_voided_receipt", { p_receipt_no: n, p_reason: reason });
+    if (error) failures.push(`${n}: ${error.message}`);
+    else successCount++;
+  }
+  document.getElementById("addVoidBtn").disabled = false;
+
+  msg.textContent = `Marked ${successCount} of ${nums.length} as voided.` + (failures.length ? " Failures: " + failures.join("; ") : "");
+  msg.className = failures.length ? "msg error" : "msg info";
+
+  if (successCount) {
+    document.getElementById("voidNumbers").value = "";
+    document.getElementById("voidReason").value = "";
+    await loadMissing();
+    await loadVoided();
+  }
+});
+
+document.getElementById("logoutBtn").onclick = async () => {
+  await supabaseClient.auth.signOut();
+  window.location.href = "./index.html";
+};
+
+(async () => {
+  const profile = await requireRole(["admin"]);
+  if (!profile) return;
+  document.getElementById("adminLink").classList.remove("hidden");
+
+  if (profile.is_super_admin !== true) {
+    document.querySelector(".content").innerHTML = '<div class="wide-card"><div class="msg error">Only the Super Admin can view this page.</div></div>';
+    return;
+  }
+
+  await loadCancelled();
+  await loadMissing();
+  await loadVoided();
+})();
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./service-worker.js");
+</script>
+</body>
+</html>

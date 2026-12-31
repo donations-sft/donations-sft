@@ -70,6 +70,10 @@
       <div class="tile-title">Import Historical Data</div>
       <div class="tile-sub">Bulk-load pre-app records</div>
     </a>
+    <a href="./missing-cancelled.html" class="tile tile-purple hidden" id="missingCancelledTile">
+      <div class="tile-title">Missing &amp; Cancelled</div>
+      <div class="tile-sub">Gaps, cancellations, voided numbers</div>
+    </a>
   </div>
 
   <div class="app-footer">
@@ -113,6 +117,7 @@ document.getElementById("logoutBtn").onclick = async () => {
   }
   if (profile.is_super_admin === true) {
     document.getElementById("importTile").classList.remove("hidden");
+    document.getElementById("missingCancelledTile").classList.remove("hidden");
   }
   if (profile.role === "viewer") {
     document.getElementById("newReceiptTile").classList.add("hidden");

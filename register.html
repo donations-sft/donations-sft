@@ -71,6 +71,7 @@
 <div id="receiptModal" class="modal-overlay hidden">
   <div class="modal-box">
     <h2>Receipt No. <span id="modalReceiptNo"></span> <span id="modalCancelledTag" class="pill hidden" style="background:#7a1f1f;color:#fff;">CANCELLED</span></h2>
+    <div id="modalCancelledReason" class="field-note hidden"></div>
     <img id="receiptPreviewImg" alt="Receipt preview" />
     <div class="actions-row">
       <button id="doPrintBtn">Print</button>
@@ -238,7 +239,8 @@ function renderTable(data) {
   data.forEach((r) => {
     const amountCell = amountCellFor(r);
     const lockNote = r.printed && !r.is_historical ? ' <span class="pill">printed</span>' : "";
-    const cancelNote = r.cancelled ? ' <span class="pill" style="background:#7a1f1f;color:#fff;">CANCELLED</span>' : "";
+    const cancelTitle = r.cancelled_reason ? ` title="${String(r.cancelled_reason).replace(/"/g, "&quot;")}"` : "";
+    const cancelNote = r.cancelled ? ` <span class="pill" style="background:#7a1f1f;color:#fff;"${cancelTitle}>CANCELLED</span>` : "";
     const historicalNote = r.is_historical ? ' <span class="pill historical">HISTORICAL</span>' : "";
     html += `<tr>
       <td>${r.receipt_no}</td>
@@ -422,6 +424,13 @@ async function openReceipt(id) {
   document.getElementById("receiptPreviewImg").src = lastReceiptCanvas.toDataURL("image/png");
   document.getElementById("modalReceiptNo").textContent = currentReceipt.receipt_no;
   document.getElementById("modalCancelledTag").classList.toggle("hidden", !currentReceipt.cancelled);
+  const reasonEl = document.getElementById("modalCancelledReason");
+  if (currentReceipt.cancelled && currentReceipt.cancelled_reason) {
+    reasonEl.textContent = "Reason: " + currentReceipt.cancelled_reason;
+    reasonEl.classList.remove("hidden");
+  } else {
+    reasonEl.classList.add("hidden");
+  }
 
   const cancelBtn = document.getElementById("cancelReceiptBtn");
   if (isSuperAdmin) {
@@ -439,23 +448,40 @@ document.getElementById("cancelReceiptBtn").addEventListener("click", async () =
   const r = currentReceipt;
   const btn = document.getElementById("cancelReceiptBtn");
   const willCancel = !r.cancelled;
-  const confirmMsg = willCancel
-    ? `Cancel Receipt No. ${r.receipt_no}? It will stay on record marked CANCELLED, its number will never be reused, and it will stop counting in totals. This can be undone by a super admin.`
-    : `Un-cancel Receipt No. ${r.receipt_no}? It will count in totals again and can be edited.`;
-  if (!confirm(confirmMsg)) return;
+
+  let reason = null;
+  if (willCancel) {
+    reason = prompt(
+      `Cancel Receipt No. ${r.receipt_no}?\n\nIt will stay on record marked CANCELLED, its number will never be reused, and it will stop counting in totals. This can be undone by a super admin.\n\nEnter a reason for cancelling (required):`,
+      ""
+    );
+    if (reason === null) return; // user dismissed the prompt
+    reason = reason.trim();
+    if (!reason) { alert("A reason is required to cancel a receipt."); return; }
+  } else {
+    if (!confirm(`Un-cancel Receipt No. ${r.receipt_no}? It will count in totals again and can be edited.`)) return;
+  }
 
   btn.disabled = true;
   const { data, error } = await supabaseClient.rpc(
     willCancel ? "admin_cancel_receipt" : "admin_uncancel_receipt",
-    { p_receipt_id: r.id }
+    willCancel ? { p_receipt_id: r.id, p_reason: reason } : { p_receipt_id: r.id }
   );
   btn.disabled = false;
   if (error) { alert(error.message); return; }
 
   currentReceipt.cancelled = data.cancelled;
+  currentReceipt.cancelled_reason = data.cancelled_reason;
   const idx = rows.findIndex((x) => x.id === r.id);
-  if (idx !== -1) rows[idx].cancelled = data.cancelled;
+  if (idx !== -1) { rows[idx].cancelled = data.cancelled; rows[idx].cancelled_reason = data.cancelled_reason; }
   document.getElementById("modalCancelledTag").classList.toggle("hidden", !data.cancelled);
+  const reasonEl = document.getElementById("modalCancelledReason");
+  if (data.cancelled && data.cancelled_reason) {
+    reasonEl.textContent = "Reason: " + data.cancelled_reason;
+    reasonEl.classList.remove("hidden");
+  } else {
+    reasonEl.classList.add("hidden");
+  }
   btn.textContent = data.cancelled ? "Un-cancel Receipt" : "Cancel Receipt";
   renderTable(activeHeadTab ? rows.filter((x) => headsIndex.nameOf(x.main_head_id) === activeHeadTab) : rows);
 });

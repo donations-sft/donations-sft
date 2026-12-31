@@ -204,7 +204,8 @@ function renderFlat(rows) {
       totals[cur] = (totals[cur] || 0) + (Number(r.amount) || 0);
     }
     const lockNote = r.printed && !r.is_historical ? ' <span class="pill">printed</span>' : "";
-    const cancelNote = r.cancelled ? ' <span class="pill" style="background:#7a1f1f;color:#fff;">CANCELLED</span>' : "";
+    const cancelTitle = r.cancelled_reason ? ` title="${String(r.cancelled_reason).replace(/"/g, "&quot;")}"` : "";
+    const cancelNote = r.cancelled ? ` <span class="pill" style="background:#7a1f1f;color:#fff;"${cancelTitle}>CANCELLED</span>` : "";
     const historicalNote = r.is_historical ? ' <span class="pill historical">HISTORICAL</span>' : "";
     const editCell = isViewer ? "" : (r.cancelled ? "<td>Cancelled</td>" : r.is_historical ? "<td>Locked</td>" : `<td><a href="./receipt-edit.html?id=${r.id}">Edit${lockNote}</a></td>`);
     html += `<tr>
